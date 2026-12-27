@@ -103,7 +103,7 @@ Configuración necesaria en GitHub, a cargo del propietario del repositorio:
 
 1. Settings → Environments: crea `pruebas` y `produccion`, y exige aprobación en `produccion`.
 2. En cada entorno, añade los secretos `DESPLIEGUE_SERVIDOR`, `DESPLIEGUE_USUARIO`, `DESPLIEGUE_CLAVE_SSH`, `DESPLIEGUE_KNOWN_HOSTS` y `DESPLIEGUE_CARPETA`. El servidor debe aceptar conexiones desde GitHub o usar un ejecutor propio dentro de la red.
-3. Settings → Rules: protege `main`, exige solicitud de cambios revisada y estas comprobaciones: «Tipos, secretos, unidad y compilación», «Datos, permisos e integración», «Pruebas de navegador» y «Despliegue, copia, restauración y reversión».
+3. Settings → Rules: protege `main`, exige solicitud de cambios revisada y estas comprobaciones: «Tipos, secretos, unidad y compilación», «Datos, permisos e integración», «Pruebas de navegador», «Instalación en la nube» y «Despliegue, copia, restauración y reversión».
 
 ## Otros destinos
 

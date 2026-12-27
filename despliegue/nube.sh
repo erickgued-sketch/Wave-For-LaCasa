@@ -49,7 +49,7 @@ pedir_dominio() {
   local ip propuesto apunta; ip=$(hostname -I | tr ' ' '\n' | grep -m1 -E '^[0-9.]+$' || true)
   [[ -z $ip ]] || ! es_privada "$ip" || ip=
   while :; do preguntar ip 'IP pública de este servidor (aparece en el panel del proveedor)' "$ip"; es_red "$ip" && [[ $ip != */* ]] && ! es_privada "$ip" && break; ip=; aviso 'Escribe una dirección IPv4 pública.'; done
-  propuesto=${ip//./-}.sslip.io; aviso "Si tienes un dominio, crea antes un registro A que apunte a $ip y escríbelo aquí."; aviso 'Si no, pulsa Intro y se usará una dirección gratuita que ya apunta a este servidor.'
+  propuesto=${dominio:-${ip//./-}.sslip.io}; aviso "Si tienes un dominio, crea antes un registro A que apunte a $ip y escríbelo aquí."; aviso 'Si no, pulsa Intro para usar la dirección propuesta: es gratuita y ya apunta a este servidor.'
   while :; do
     preguntar dominio 'Dominio' "$propuesto"; dominio=${dominio,,}; [[ $dominio =~ ^[a-z0-9-]+(\.[a-z0-9-]+)+$ && ! $dominio =~ ^[0-9.]+$ ]] || { aviso 'Escribe solo el nombre, sin https:// ni barras.'; continue; }
     apunta=$(getent ahostsv4 "$dominio" | awk 'NR == 1 { print $1 }' || true); [[ $apunta != "$ip" ]] || break
@@ -71,8 +71,10 @@ principal() {
   [[ $(id -u) == 0 ]] || fallo 'Ejecuta esta orden como administrador: sudo bash nube.sh'
   . /etc/os-release; [[ $ID == ubuntu && ${VERSION_ID%%.*} -ge 22 ]] || fallo 'Se necesita Ubuntu 22.04 o posterior.'
   if [[ -t 0 ]]; then exec 3<&0; else exec 3</dev/tty; fi
-  local configuracion=$DESTINO/.env.produccion invitada=$DESTINO/despliegue/estado/invitada nueva='' correo='' nombre='' cuenta='' servidor='' dominio='' redes='' factor='' SMTP_URL='' primera=''
+  local configuracion=$DESTINO/.env.produccion invitada=$DESTINO/despliegue/estado/invitada nueva='' correo='' nombre='' cuenta='' servidor='' dominio='' redes='' factor='' SMTP_URL='' primera='' incompleta=''
   [[ -f $configuracion ]] || nueva=si; [[ -f $invitada ]] || primera=si
+  # Configurada, pero sin ningún despliegue correcto: suele ser el dominio o los puertos, y hay que poder corregirlo.
+  [[ $nueva || -f $DESTINO/despliegue/estado/lacasa-produccion.actual ]] || { incompleta=si; dominio=$(sed -n 's/^DOMINIO=//p' "$configuracion"); }
   trap '[[ $? == 0 ]] || printf "\nNo ha terminado. Corrige lo indicado y repite la misma orden: continuará donde estaba.\n" >&2' EXIT
   if [[ $nueva ]]; then
     echo 'LACASA · Instalación en la nube'
@@ -85,7 +87,7 @@ principal() {
     while :; do preguntar correo 'Correo'; correo=${correo,,}; es_correo "$correo" && break; aviso 'Ese correo no es válido.'; done
     while :; do preguntar nombre 'Nombre y apellidos'; ((${#nombre} >= 3)) && break; aviso 'Escribe el nombre completo.'; done
   fi
-  if [[ $nueva ]]; then pedir_correo; pedir_dominio; pedir_acceso; fi
+  if [[ $nueva ]]; then pedir_correo; pedir_dominio; pedir_acceso; elif [[ $incompleta ]]; then pedir_dominio; fi
 
   titulo 'Instalación: entre 5 y 15 minutos, sin más preguntas'
   if ! docker compose version >/dev/null 2>&1 || ! docker buildx version >/dev/null 2>&1 || ! command -v git openssl curl >/dev/null; then
@@ -100,10 +102,14 @@ principal() {
   cd "$DESTINO"; export COMPOSE_PROGRESS=quiet
   if [[ $nueva ]]; then
     install -d -m 700 -o 1000 -g 1000 "$COPIAS"; despliegue/preparar.sh produccion "$dominio" >/dev/null
-    poner() { CLAVE=$1 VALOR=$2 awk -F= '$1 == ENVIRON["CLAVE"] { print $1 "=" ENVIRON["VALOR"]; next } { print }' .env.produccion >.env.nuevo && cat .env.nuevo >.env.produccion && rm .env.nuevo; }
+  fi
+  poner() { CLAVE=$1 VALOR=$2 awk -F= '$1 == ENVIRON["CLAVE"] { print $1 "=" ENVIRON["VALOR"]; next } { print }' .env.produccion >.env.nuevo && cat .env.nuevo >.env.produccion && rm .env.nuevo; }
+  if [[ $nueva ]]; then
     ( umask 077; poner REDES_PERMITIDAS "$redes"; poner SEGUNDO_FACTOR "$factor"; poner TLS "$correo"; poner COPIAS_DESTINO "$COPIAS"; poner ALERTAS_CORREO "$correo"
       [[ -z $SMTP_URL ]] || { poner SMTP_URL "$SMTP_URL"; poner SMTP_REMITENTE "LACASA Transformación <$cuenta>"; } )
   fi
+  # Se vuelve a crear el proxy para que pida el certificado en el momento, sin esperar a su siguiente intento.
+  [[ -z $incompleta ]] || { ( umask 077; poner DOMINIO "$dominio" ); docker rm -f lacasa-produccion-proxy-1 >/dev/null 2>&1 || true; }
   despliegue/desplegar.sh produccion </dev/null
   dominio=$(sed -n 's/^DOMINIO=//p' .env.produccion)
   curl -fsS --max-time 15 -o /dev/null --resolve "$dominio:443:127.0.0.1" "https://$dominio/salud" || fallo "La aplicación funciona, pero el certificado de $dominio no es válido para los navegadores."

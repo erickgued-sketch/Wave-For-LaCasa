@@ -40,11 +40,16 @@ dentro() { docker exec -i "ubuntu-$id" "$@"; }
 paso 'Servidor Ubuntu nuevo' dentro sh -c 'apt-get update -qq && apt-get install -yqq curl >/dev/null 2>&1'
 # Contesta cuando aparece cada pregunta, como en una consola real.
 responder() { local a n i; for a; do for i in $(seq 1 600); do [[ $(tail -c 2 "$T/instalacion.txt") != ': ' ]] || break; sleep 0.1; done; n=$(stat -c %s "$T/instalacion.txt"); printf '%s\n' "$a"; for i in $(seq 1 50); do (($(stat -c %s "$T/instalacion.txt") == n)) || break; sleep 0.1; done; done; }
-instalar() { dentro script -qec 'bash /root/nube.sh' /dev/null >"$T/$1.txt"; }
+instalar() { docker exec -i ${ESPERA:+-e ESPERA_CERTIFICADO=$ESPERA} "ubuntu-$id" script -qec 'bash /root/nube.sh' /dev/null >"$T/$1.txt"; }
 contiene() { grep -qF -- "$2" "$T/$1.txt"; }
 primera() { # Incluye errores que cometería una persona: correo mal escrito, contraseña equivocada, dominio sin registro y opción inexistente.
   : >"$T/instalacion.txt"; responder 'persona' 'persona@lacasa.prueba' 'Persona de prueba' 'avisos@lacasa.prueba' 'correo.lacasa.prueba' 'equivocada' "$1" 10.0.0.4 203.0.113.9 'otro.lacasa.prueba' 'lacasa.prueba' '3' "${@:2}" | instalar instalacion; }
-if [[ $modo == abierta ]]; then paso 'Instalación completa respondiendo a las preguntas' primera 'Clave "rara" $1%&\' 2; else paso 'Instalación completa sin correo y solo para una red' primera '' 1 '198.51.100.999' '198.51.100.7 192.0.2.0/24'; fi
+if [[ $modo == abierta ]]; then paso 'Instalación completa respondiendo a las preguntas' primera 'Clave "rara" $1%&\' 2; else
+  kill -STOP "$(cat pebble.pid)"; sin_certificado() { ! primera '' 1 '198.51.100.999' '198.51.100.7 192.0.2.0/24' && contiene instalacion 'No se ha podido obtener el certificado' && contiene instalacion 'continuará donde estaba'; }
+  ESPERA=4 paso 'Sin certificado, se detiene y explica qué comprobar' sin_certificado; kill -CONT "$(cat pebble.pid)"; cp instalacion.txt primer-intento.txt
+  repetir() { : >"$T/instalacion.txt"; responder 'persona@lacasa.prueba' 'Persona de prueba' 203.0.113.9 '' | instalar instalacion; }
+  paso 'Al repetir la orden, solo pide lo que falta y termina la instalación' repetir; { cat instalacion.txt; } >>primer-intento.txt; mv primer-intento.txt instalacion.txt
+fi
 paso 'Señala cada respuesta equivocada y deja corregirla' eval 'contiene instalacion "Ese correo no es válido" && contiene instalacion "rechaza esa cuenta" && contiene instalacion "otro.lacasa.prueba no existe todavía" && contiene instalacion "Escribe 1 o 2."'
 paso 'Muestra la dirección y no las claves' eval 'contiene instalacion "https://lacasa.prueba" && ! contiene instalacion rara && ! grep -qF "$(sed -n "s/^COPIAS_CLAVE=//p" srv/lacasa/.env.produccion)" instalacion.txt'
 web() { curl -s --max-time 10 --cacert raiz-web.crt --resolve lacasa.prueba:443:127.0.0.1 "$@"; }

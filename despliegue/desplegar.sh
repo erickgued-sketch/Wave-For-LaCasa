@@ -31,7 +31,7 @@ comprobar() {
   local puerto; puerto=$(valor PUERTO_HTTPS); local d; d=$(valor DOMINIO); local r c
   # Un certificado público puede tardar en emitirse la primera vez (error 35: todavía no hay certificado).
   for _ in $(seq 1 "${ESPERA_CERTIFICADO:-90}"); do c=0; curl -ks --max-time 5 -o /dev/null --resolve "$d:${puerto:-443}:127.0.0.1" "https://$d:${puerto:-443}/salud" || c=$?; [[ $c == 35 ]] || break; sleep 2; done
-  [[ $c != 35 ]] || { echo "No se ha podido obtener el certificado de $d. Comprueba que ese nombre apunta a este servidor y que el cortafuegos del proveedor permite los puertos 80 y 443." >&2; con logs --tail 15 proxy >&2; return 1; }
+  [[ $c != 35 ]] || { echo "No se ha podido obtener el certificado de $d. Comprueba que ese nombre apunta a este servidor y que el cortafuegos del proveedor permite los puertos 80 y 443. Si usas la dirección gratuita y todo es correcto, puede haber agotado su cupo de certificados: usa un dominio propio." >&2; con logs --tail 15 proxy >&2; return 1; }
   r=$(curl -ksS --max-time 15 --resolve "$d:${puerto:-443}:127.0.0.1" "https://$d:${puerto:-443}/salud/dependencias") && [[ $r == '{"estado":"correcta"}' ]] || return 1
   [[ $(curl -ksS --max-time 15 -o /dev/null -w '%{http_code}' --resolve "$d:${puerto:-443}:127.0.0.1" "https://$d:${puerto:-443}/api/cartera") == 401 ]]
 }

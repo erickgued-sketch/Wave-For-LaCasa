@@ -28,7 +28,7 @@ jobs:
         run: |
           [[ $REVISION =~ ^[0-9a-f]{40}$ ]] || { echo 'Indica la revisión completa.'; exit 1; }
           gh api "repos/$GITHUB_REPOSITORY/commits/$REVISION/check-runs?per_page=100" --jq '.check_runs[] | [.name, .conclusion] | @tsv' > resultados
-          for n in 'Tipos, secretos, unidad y compilación' 'Datos, permisos e integración' 'Pruebas de navegador' 'Despliegue, copia, restauración y reversión'; do
+          for n in 'Tipos, secretos, unidad y compilación' 'Datos, permisos e integración' 'Pruebas de navegador' 'Instalación en la nube' 'Despliegue, copia, restauración y reversión'; do
             grep -qF "$n"$'\tsuccess' resultados || { echo "Falta superar: $n"; exit 1; }
           done
       - name: Conectar con el servidor y desplegar
