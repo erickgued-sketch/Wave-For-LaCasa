@@ -36,7 +36,7 @@ function Invitacion({ alTerminar }: { alTerminar: () => void }) {
     <p className="texto">Usa al menos 12 caracteres. Una frase de varias palabras es fácil de recordar y difícil de adivinar.</p><input type="email" value={d.correo} readOnly autoComplete="username" className="solo-lector" tabIndex={-1} aria-hidden="true" /><Dato id="clave" etiqueta="Contraseña" type="password" autoComplete="new-password" autoFocus value={clave} onChange={(e) => setClave(e.target.value)} /><Dato id="otra" etiqueta="Repite la contraseña" type="password" autoComplete="new-password" value={otra} onChange={(e) => setOtra(e.target.value)} aria-invalid={Boolean(otra) && otra !== clave} />{otra && otra !== clave && <p className="error-campo">Las contraseñas no coinciden.</p>}</Formulario></Marco>;
 }
 export function Acceso({ estado, comprobar }: { estado: { paso: string; correo?: boolean }; comprobar: () => void }) {
-  if (location.pathname === '/invitacion' && location.hash.length > 1 || estado.paso === 'invitacion') return <Invitacion alTerminar={comprobar} />;
+  if (estado.paso === 'invitacion') return <Invitacion alTerminar={comprobar} />;
   const salir = () => void publico('/acceso/salir', {}).then(comprobar);
   if (estado.paso === 'segundo_factor') return <SegundoFactor alTerminar={comprobar} salir={salir} />; if (estado.paso === 'configurar_segundo_factor') return <ActivarFactor alTerminar={comprobar} />;
   return <Entrar alTerminar={comprobar} correoDisponible={Boolean(estado.correo)} />;

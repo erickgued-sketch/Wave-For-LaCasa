@@ -21,9 +21,11 @@ function Dentro({ comprobar }: { comprobar: () => void }) {
 }
 function Raiz() {
   const [estado, setEstado] = useState<{ paso: string; correo?: boolean } | null>(null); const [error, setError] = useState(''); const perdida = sesionPerdida.usar();
+  // El enlace se borra de la barra de direcciones al abrirlo; la pantalla debe seguir hasta terminar.
+  const [invitacion, setInvitacion] = useState(() => location.pathname === '/invitacion' && location.hash.length > 1);
   const comprobar = useCallback(() => { setError(''); leer('/acceso/estado').then((e) => { setEstado(e); if (e.paso === 'dentro') refrescar(); }, (e) => setError(mensajeDe(e))); }, []);
   useEffect(comprobar, [comprobar, perdida]);
-  if (location.pathname === '/invitacion' && location.hash.length > 1) return <Acceso estado={{ paso: 'invitacion' }} comprobar={comprobar} />;
+  if (invitacion) return <Acceso estado={{ paso: 'invitacion' }} comprobar={() => { setInvitacion(false); comprobar(); }} />;
   if (error && !estado) return <main className="acceso"><Vacio titulo="Sin conexión con el servicio" acciones={<Boton tipo="primario" onClick={comprobar}>Reintentar</Boton>}>{error}</Vacio></main>;
   if (!estado) return <main className="acceso"><Cargando texto="Abriendo LACASA…" /></main>;
   return estado.paso === 'dentro' ? <Dentro comprobar={comprobar} /> : <Acceso estado={estado} comprobar={comprobar} />;

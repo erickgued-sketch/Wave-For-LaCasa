@@ -21,7 +21,8 @@ export async function leerSesion(s: Servicios, req: FastifyRequest): Promise<Ses
          FROM sesiones x JOIN usuarios u ON u.id = x.usuario_id LEFT JOIN credenciales c ON c.usuario_id = u.id
         WHERE x.token_hash = $1 AND x.revocada_en IS NULL AND x.caduca_en > now() AND x.ultima_en > now() - make_interval(mins => $2) AND u.estado = 'activo'`, [huella(token), MINUTOS_INACTIVIDAD]);
     if (!f) return null;
-    if (f.refrescar) await t.q('UPDATE sesiones SET ultima_en = now() WHERE id = $1', [f.id]);
+    // Las consultas automáticas de una pantalla desatendida no alargan la sesión.
+    if (f.refrescar && req.headers['x-lacasa-automatica'] !== '1') await t.q('UPDATE sesiones SET ultima_en = now() WHERE id = $1', [f.id]);
     const roles = await rolesDe(t, f.usuario_id);
     return { id: f.id, usuarioId: f.usuario_id, correo: f.correo, nombre: f.nombre, cargo: f.cargo, roles, mfaActivo: f.mfa_activo, mfaVerificado: f.mfa_verificado, exigeMfa: f.mfa_activo || roles.some((r) => ROLES_CON_SEGUNDO_FACTOR.includes(r.rol)) };
   });

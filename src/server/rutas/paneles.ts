@@ -7,6 +7,7 @@ import { cargarCartera, leerReglas, publica } from '../cartera';
 interface Cambio { codigo: string; titulo: string; cambio: string; antes: string | number | null; despues: string | number | null; importe: number | null }
 
 export function rutasPaneles(ruta: Ruta, s: Servicios) {
+  ruta('GET', '/cambios', {}, async ({ tx }) => tx.uno('SELECT app.marca_de_cambios()::text AS marca'));
   ruta('GET', '/yo', {}, async ({ tx, sesion, usuario }) => {
     const { reglas, confirmadas } = await leerReglas(tx);
     return {

@@ -17,6 +17,9 @@ export interface Pendiente { id: string; descripcion: string }
 export const pendientes = crearAlmacen<Pendiente[]>([]);
 export const reintentos = crearAlmacen(0);
 
+/** Sin actividad de la persona, las consultas automáticas no cuentan como uso de la sesión. */
+let actividad = Date.now(); for (const e of ['pointerdown', 'keydown', 'wheel', 'touchstart']) addEventListener(e, () => { actividad = Date.now(); }, { passive: true, capture: true });
+const cabeceras = (): Record<string, string> => ({ accept: 'application/json', ...(Date.now() - actividad > 300_000 ? { 'x-lacasa-automatica': '1' } : {}) });
 async function interpretar(r: Response): Promise<any> {
   const tipo = r.headers.get('content-type') ?? ''; const datos = tipo.includes('json') ? await r.json() : await r.text();
   if (r.ok) return datos;
@@ -48,7 +51,7 @@ export async function enviar<T = any>(metodo: 'POST' | 'PATCH' | 'PUT' | 'DELETE
 }
 export async function leer<T = any>(url: string): Promise<T> {
   let r: Response;
-  try { r = await fetch(`/api${url}`, { credentials: 'same-origin', headers: { accept: 'application/json' } }); } catch { throw new ErrorApi(0, 'No hay conexión con el servidor.', 'conexion'); }
+  try { r = await fetch(`/api${url}`, { credentials: 'same-origin', headers: cabeceras() }); } catch { throw new ErrorApi(0, 'No hay conexión con el servidor.', 'conexion'); }
   if (sinServicio(r)) throw new ErrorApi(0, 'El servicio no responde en este momento.', 'conexion');
   return interpretar(r);
 }
@@ -76,8 +79,13 @@ export function useDatos<T = any>(url: string | null, o: { mantener?: boolean } 
 }
 /** Los cambios de otras personas aparecen al volver a la ventana y cada minuto. */
 export function vigilarCambios() {
-  let ultima = Date.now(); const quiza = () => { if (document.visibilityState === 'visible' && Date.now() - ultima > 15_000) { ultima = Date.now(); refrescar(); } };
-  addEventListener('focus', quiza); document.addEventListener('visibilitychange', quiza); const t = setInterval(() => { if (document.visibilityState === 'visible') { ultima = Date.now(); refrescar(); } }, 60_000);
+  // Cada pocos segundos se pregunta si algo ha cambiado; solo entonces se vuelve a pedir lo que hay en pantalla.
+  let conocida: string | null = null; let ultima = Date.now(); let ocupada = false; const todo = () => { ultima = Date.now(); refrescar(); };
+  const mirar = async () => {
+    if (ocupada || document.visibilityState !== 'visible') return; ocupada = true;
+    try { const { marca: m } = await leer<{ marca: string }>('/cambios'); if (conocida !== null && m !== conocida || Date.now() - ultima > 60_000) todo(); conocida = m; } catch { /* La propia pantalla ya muestra los fallos de conexión. */ } finally { ocupada = false; }
+  };
+  const quiza = () => void mirar(); addEventListener('focus', quiza); document.addEventListener('visibilitychange', quiza); const t = setInterval(quiza, 5000); void mirar();
   const salir = (e: BeforeUnloadEvent) => { if (pendientes.leer().length) e.preventDefault(); }; addEventListener('beforeunload', salir);
   return () => { removeEventListener('focus', quiza); document.removeEventListener('visibilitychange', quiza); clearInterval(t); removeEventListener('beforeunload', salir); };
 }

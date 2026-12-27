@@ -123,6 +123,10 @@ $$;
 CREATE FUNCTION app.objetivos_asignados() RETURNS integer
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = app, pg_temp AS $$ SELECT count(*)::integer FROM objetivos WHERE ambito <> 'iniciativa' $$;
 
+-- Avisa a las pantallas abiertas de que algo ha cambiado, sin decir qué ni a quién afecta.
+CREATE FUNCTION app.marca_de_cambios() RETURNS bigint
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = app, pg_temp AS $$ SELECT coalesce(max(id), 0) FROM auditoria $$;
+
 -- Personas activas que pueden ejercer un rol en un ámbito, incluidas suplencias vigentes.
 CREATE FUNCTION app.personas_con_rol(p_rol text, p_programa uuid, p_frente uuid) RETURNS SETOF uuid
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = app, pg_temp AS $$

@@ -19,5 +19,5 @@ const TEMAS: Record<string, { titulo: string; grupo: string; texto: () => ReactN
 };
 export default function Ayuda({ tema }: { tema?: string }) {
   const k = tema && tema in TEMAS ? tema : 'primer-programa'; const t = TEMAS[k]!; const grupos = [...new Set(Object.values(TEMAS).map((x) => x.grupo))];
-  return <div className="pagina con-lateral"><nav className="lateral" aria-label="Temas de ayuda">{grupos.map((g) => <div key={g}><strong>{g}</strong>{Object.entries(TEMAS).filter(([, x]) => x.grupo === g).map(([c, x]) => <a key={c} {...enlace(`/ayuda/${c}`)} className={c === k ? 'activa' : ''} aria-current={c === k ? 'page' : undefined}>{x.titulo}</a>)}</div>)}</nav><div className="principal-lateral ayuda"><Tarjeta titulo={t.titulo}><div className="texto">{t.texto()}</div></Tarjeta></div></div>;
+  return <div className="pagina con-lateral"><h1 className="solo-lector">Ayuda: {t.titulo}</h1><nav className="lateral" aria-label="Temas de ayuda">{grupos.map((g) => <div key={g}><strong>{g}</strong>{Object.entries(TEMAS).filter(([, x]) => x.grupo === g).map(([c, x]) => <a key={c} {...enlace(`/ayuda/${c}`)} className={c === k ? 'activa' : ''} aria-current={c === k ? 'page' : undefined}>{x.titulo}</a>)}</div>)}</nav><div className="principal-lateral ayuda"><Tarjeta titulo={t.titulo}><div className="texto">{t.texto()}</div></Tarjeta></div></div>;
 }
