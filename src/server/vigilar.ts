@@ -1,5 +1,6 @@
 // Vigilancia de disponibilidad, separada del servicio. Consulta el control de salud
 // y avisa por correo o por un canal interno cuando deja de responder y cuando se recupera.
+import { writeFileSync } from 'node:fs';
 import nodemailer from 'nodemailer';
 
 const e = process.env; const url = e.VIGILANCIA_URL; const cada = Number(e.VIGILANCIA_SEGUNDOS || 60) * 1000; const maximo = Number(e.VIGILANCIA_FALLOS || 3);
@@ -24,4 +25,4 @@ async function comprobar() {
 }
 anotar('vigilancia_iniciada'); let activa = true;
 for (const s of ['SIGTERM', 'SIGINT'] as const) process.on(s, () => { activa = false; process.exit(0); });
-while (activa) { await comprobar(); await new Promise((r) => setTimeout(r, cada)); }
+while (activa) { await comprobar(); writeFileSync('/tmp/latido', ''); await new Promise((r) => setTimeout(r, cada)); }

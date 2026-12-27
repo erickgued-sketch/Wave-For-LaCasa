@@ -25,8 +25,16 @@ for (const [nombre, ancho, alto, movil] of [['escritorio', 1440, 900, false], ['
 
 test('la aplicación se maneja con el teclado y devuelve el foco al cerrar', async ({ como }) => {
   const { c } = estado().datos; const p = await como('responsable'); await p.goto(`/libro/iniciativas?codigo=${c}`); await expect(p.getByRole('row', { name: new RegExp(c) })).toBeVisible();
-  await p.keyboard.press('Tab'); await expect(p.getByRole('link', { name: 'Ir al contenido' })).toBeFocused(); await p.keyboard.press('Enter'); await expect(p.locator('#contenido')).toBeFocused();
+  const foco = () => p.evaluate(() => { const e = document.activeElement; return `${e?.tagName.toLowerCase()} «${(e?.getAttribute('aria-label') ?? e?.textContent ?? '').trim().slice(0, 40)}»${document.hasFocus() ? '' : ' (ventana sin foco)'}`; });
+  await p.keyboard.press('Tab'); await expect.poll(foco).toBe('a «Ir al contenido»'); await p.keyboard.press('Enter'); await expect(p.locator('#contenido')).toBeFocused();
   const enlace = p.getByRole('link', { name: c, exact: true }); await enlace.focus(); await p.keyboard.press('Enter'); await expect(ficha(p)).toBeVisible(); expect(await p.evaluate(() => Boolean(document.activeElement?.closest('.ficha')))).toBe(true); await p.keyboard.press('Escape'); await expect(ficha(p)).toHaveCount(0); await expect(enlace).toBeFocused();
   await p.getByRole('button', { name: /^Editar iniciativa/ }).focus(); await p.keyboard.press('Enter'); await expect(p.getByLabel(`Iniciativa de ${c}`)).toBeFocused(); await p.keyboard.press('Escape'); await expect(p.getByRole('button', { name: /^Editar iniciativa/ })).toBeFocused();
   const menu = p.getByRole('banner').getByRole('button', { name: 'Crear', exact: true }); await menu.focus(); await p.keyboard.press('Enter'); await expect(p.locator('.menu')).toBeVisible(); await p.keyboard.press('Tab'); await p.keyboard.press('Escape'); await expect(p.locator('.menu')).toHaveCount(0); await expect(menu).toBeFocused();
+});
+
+test('los cambios de otra persona llegan sin quitar el foco del teclado', async ({ como }) => {
+  const { c } = estado().datos; const [p, q] = await Promise.all([como('transformacion'), como('responsable')]);
+  await p.goto(`/libro/iniciativas?codigo=${c}`); const enlace = p.getByRole('link', { name: c, exact: true }); await expect(enlace).toBeVisible(); await enlace.focus(); await p.waitForResponse((r) => r.url().endsWith('/api/cambios'));
+  const texto = `Comentario de foco ${Date.now()}`; await q.goto(`/libro/iniciativas?ficha=${c}&seccion=historial`);
+  await q.getByLabel('Nuevo comentario').fill(texto); const cartera = p.waitForResponse((r) => r.url().includes('/api/cartera'), { timeout: 12_000 }); await q.getByRole('button', { name: /^(Comentar|Publicar|Enviar)/ }).click(); await cartera; await expect(enlace).toBeFocused();
 });
