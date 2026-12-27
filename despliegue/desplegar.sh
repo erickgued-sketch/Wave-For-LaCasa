@@ -4,10 +4,11 @@
 #   despliegue/desplegar.sh <pruebas|produccion> --revertir     vuelve a la versión anterior, sin tocar los datos
 #   despliegue/desplegar.sh <pruebas|produccion> --estado       muestra la versión y el estado de los servicios
 #   despliegue/desplegar.sh <pruebas|produccion> --invitar <correo> "<nombre>"   primera persona administradora
-#   despliegue/desplegar.sh <pruebas|produccion> --copiar | --ensayar [marca] | --restaurar <marca>
+#   despliegue/desplegar.sh <pruebas|produccion> --copiar | --ensayar [marca]
+#   despliegue/desplegar.sh <pruebas|produccion> --recuperar <marca> [revisión]  instalación VACÍA a partir de una copia
 set -Eeuo pipefail
 cd "$(dirname "$0")/.."
-entorno=${1:-}; orden=${2:-}; [[ $entorno =~ ^(pruebas|produccion)$ ]] || { sed -n '3,7p' "$0"; exit 1; }
+entorno=${1:-}; orden=${2:-}; [[ $entorno =~ ^(pruebas|produccion)$ ]] || { sed -n '3,8p' "$0"; exit 1; }
 export ARCHIVO_ENV=.env.$entorno; ESTADO=despliegue/estado; mkdir -p "$ESTADO"
 fallo() { echo "ERROR: $*" >&2; exit 1; }
 [[ -f $ARCHIVO_ENV ]] || fallo "Falta $ARCHIVO_ENV. Créalo con despliegue/preparar.sh $entorno <dominio>."
@@ -34,13 +35,13 @@ comprobar() {
 
 rev=$(leer actual); actual=$rev
 case $orden in
+  --recuperar) ;;
   --*) [[ -n $rev ]] || fallo 'Todavía no hay ninguna versión desplegada en este entorno.' ;;
 esac
 case $orden in
   --estado) echo "Versión: $rev"; echo "Anterior: $(leer anterior)"; con ps --format 'table {{.Service}}\t{{.Status}}'; exit ;;
   --copiar) con exec -T copias copias crear; exit ;;
   --ensayar) con exec -T copias copias ensayar "${3:-}"; exit ;;
-  --restaurar) [[ -n ${3:-} ]] || fallo 'Indica la marca de la copia.'; con stop aplicacion vigilancia copias >/dev/null; con run --rm restauracion restaurar "$3"; con run --rm operador node dist/servidor/migrar.js; arrancar; comprobar || fallo 'La aplicación no responde tras restaurar.'; exit ;;
   --invitar) [[ -n ${3:-} && -n ${4:-} ]] || fallo 'Indica el correo y el nombre.'
     if [[ -n $(valor SMTP_URL) ]]; then con run --rm operador node dist/servidor/admin.js invitar-administrador --correo "$3" --nombre "$4"
     else [[ -t 1 ]] || fallo 'Sin correo configurado, ejecuta esta orden en una consola privada: mostrará el enlace.'; con run --rm operador node dist/servidor/admin.js invitar-administrador --correo "$3" --nombre "$4" --mostrar-enlace; fi; exit ;;
@@ -48,10 +49,12 @@ case $orden in
     docker image inspect "lacasa:$destino" "lacasa-copias:$destino" >/dev/null 2>&1 || fallo "Ya no existe la imagen de $destino. Despliega esa revisión de nuevo."
     rev=$destino; arrancar && comprobar || fallo 'La versión anterior no responde. Consulta docs/RECUPERACION.md.'
     echo "$destino" >"$ESTADO/$proyecto.actual"; echo "$actual" >"$ESTADO/$proyecto.anterior"; constancia reversion correcta "De ${actual:0:12} a ${destino:0:12}. Datos sin cambios."; echo "Versión activa: $destino"; exit ;;
+  --recuperar) marca=${3:-}; [[ -n $marca ]] || fallo 'Indica la marca de la copia.'; pedida=${4:-HEAD} ;;
   --*) fallo "Orden desconocida: $orden" ;;
+  *) pedida=${orden:-HEAD} ;;
 esac
 
-rev=$(git rev-parse --verify --quiet "${orden:-HEAD}^{commit}") || fallo "La revisión ${orden:-HEAD} no existe en este repositorio."
+rev=$(git rev-parse --verify --quiet "$pedida^{commit}") || fallo "La revisión $pedida no existe en este repositorio."
 echo "1/6 Construyendo la revisión $rev"
 secreto=(); [[ -n ${CA_CORPORATIVA:-} ]] && secreto=(--secret "id=ca,src=$CA_CORPORATIVA")
 # Se construye desde Git, no desde la carpeta: los cambios sin confirmar nunca llegan al servidor.
@@ -61,8 +64,9 @@ for objetivo in aplicacion copias; do
 done
 echo '2/6 Comprobando la configuración'
 con config --quiet; con up -d --wait base; salida=$(con run --rm operador node dist/servidor/admin.js comprobar); echo "    $salida"
-echo '3/6 Copia previa'
-if [[ $(con exec -T base psql -U lacasa_propietario -d lacasa -XqAtc "SELECT count(*) FROM pg_namespace WHERE nspname = 'app'") == 1 ]]; then
+if [[ $orden == --recuperar ]]; then
+  echo "3/6 Restauración de la copia $marca"; con run --rm restauracion restaurar "$marca"; marca="recuperada desde $marca"
+elif echo '3/6 Copia previa'; [[ $(con exec -T base psql -U lacasa_propietario -d lacasa -XqAtc "SELECT count(*) FROM pg_namespace WHERE nspname = 'app'") == 1 ]]; then
   marca=$(con run --rm copias crear | tail -n 1); [[ $marca == 20* ]] || fallo 'La copia previa no se completó. No se ha cambiado nada.'; echo "    Copia $marca"
 else marca='no necesaria: instalación nueva'; echo '    Instalación nueva: no hay datos que copiar'; fi
 echo '4/6 Migraciones'

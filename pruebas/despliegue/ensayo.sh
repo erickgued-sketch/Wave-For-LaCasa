@@ -64,12 +64,13 @@ paso 'Caída de la base: alerta por correo y canal interno, y aviso de recuperac
 sin_secretos() { local r; r=$(orden logs --no-color 2>&1); for k in CLAVE_PROPIETARIO_BD CLAVE_SERVIDOR_BD CLAVE_CIFRADO CLAVE_FIRMA COPIAS_CLAVE; do ! grep -qF "$(sed -n "s/^$k=//p" .env.pruebas)" <<<"$r"; done; ! grep -qE 'Trufa-Nogal|lacasa_sesion=|privada\.txt|Serie A de prueba' <<<"$r"; }
 paso 'Los registros no contienen claves, sesiones ni datos de negocio' sin_secretos
 
-negar "$T/a/despliegue/desplegar.sh" pruebas --restaurar "$marca" >>"$T/registro" 2>&1; (cd "$T/a"; IMAGEN=lacasa:$revA IMAGEN_COPIAS=lacasa-copias:$revA docker compose --env-file .env.pruebas up -d --wait >>"$T/registro" 2>&1); echo '- ✓ Restaurar sobre una instalación con datos se rechaza' | tee -a "$resultados"
+con_datos() { negar despliegue/desplegar.sh pruebas --recuperar "$marca" "$revA"; tail -n 5 "$T/registro" | grep -q 'ya contiene una instalación'; recorrer a 18443 verificar; }
+cd "$T/a"; paso 'Recuperar sobre una instalación con datos se rechaza sin cambiar nada' con_datos
 preparar b "$B" 19443 >>"$T/registro"
 recuperar() { # Otro servidor: instalación vacía con las mismas claves de cifrado y de copias.
   for k in COPIAS_CLAVE CLAVE_CIFRADO; do v=$(sed -n "s/^$k=//p" "$T/a/.env.pruebas"); awk -v k="$k" -v v="$v" -F= '$1==k {print k "=" v; next} {print}' .env.pruebas >.env.tmp && cat .env.tmp >.env.pruebas && rm .env.tmp; done
   docker volume create "${B}_copias" >/dev/null; docker run --rm --user 0 --entrypoint bash -v "${A}_copias:/de:ro" -v "${B}_copias:/a" "lacasa-copias:$revA" -c 'cp -a /de/. /a/ && chown 1000 /a'
-  mkdir -p despliegue/estado; echo "$revA" >"despliegue/estado/$B.actual"; despliegue/desplegar.sh pruebas --restaurar "$marca"; }
+  despliegue/desplegar.sh pruebas --recuperar "$marca" "$revA"; }
 paso 'Recuperación completa en otra instalación vacía' recuperar
 ENSAYO_ENTRAR=si paso 'En la instalación recuperada, las personas entran y encuentran todo igual' recorrer b 19443 verificar
 echo -e "\nResultado: superado" | tee -a "$resultados"
