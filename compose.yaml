@@ -17,6 +17,7 @@ x-servidor: &servidor
   CLAVE_CIFRADO: ${CLAVE_CIFRADO:?}
   CLAVE_FIRMA: ${CLAVE_FIRMA:?}
   PROXIES_DE_CONFIANZA: "1"
+  SEGUNDO_FACTOR: ${SEGUNDO_FACTOR:-perfiles}
   ALMACEN: ${ALMACEN:-archivos}
   ALMACEN_RUTA: /datos/evidencias
   S3_PUNTO_ACCESO: ${S3_PUNTO_ACCESO:-}
@@ -77,7 +78,8 @@ services:
       - ./despliegue/Caddyfile:/etc/caddy/Caddyfile:ro
       - ${CERTIFICADOS:-./despliegue/certificados}:/certificados:ro
       - proxy:/data
-    ports: ["${PUERTO_HTTPS:-443}:443", "${PUERTO_HTTP:-80}:80"]
+    # Solo IPv4: al reenviar IPv6, Docker oculta la dirección de origen y REDES_PERMITIDAS dejaría de proteger.
+    ports: ["${ESCUCHA:-0.0.0.0}:${PUERTO_HTTPS:-443}:443", "${ESCUCHA:-0.0.0.0}:${PUERTO_HTTP:-80}:80"]
     networks: [interna, salida]
     depends_on: { aplicacion: { condition: service_healthy } }
     cap_drop: [ALL]

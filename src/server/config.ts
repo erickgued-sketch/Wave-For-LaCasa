@@ -13,6 +13,7 @@ const esquema = z.object({
   CLAVE_CIFRADO: clave32,
   CLAVE_FIRMA: clave32,
   PROXIES_DE_CONFIANZA: z.coerce.number().int().min(0).default(0),
+  SEGUNDO_FACTOR: z.enum(['perfiles', 'todos']).default('perfiles'),
   ALMACEN: z.enum(['archivos', 's3']).default('archivos'),
   ALMACEN_RUTA: z.preprocess(vacioComoAusente, z.string().default('./datos/evidencias')),
   S3_PUNTO_ACCESO: opcional, S3_REGION: opcional, S3_CUBO: opcional, S3_CLAVE_ACCESO: opcional, S3_CLAVE_SECRETA: opcional,

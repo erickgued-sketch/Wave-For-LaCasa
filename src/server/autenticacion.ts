@@ -24,9 +24,10 @@ export async function leerSesion(s: Servicios, req: FastifyRequest): Promise<Ses
     // Las consultas automáticas de una pantalla desatendida no alargan la sesión.
     if (f.refrescar && req.headers['x-lacasa-automatica'] !== '1') await t.q('UPDATE sesiones SET ultima_en = now() WHERE id = $1', [f.id]);
     const roles = await rolesDe(t, f.usuario_id);
-    return { id: f.id, usuarioId: f.usuario_id, correo: f.correo, nombre: f.nombre, cargo: f.cargo, roles, mfaActivo: f.mfa_activo, mfaVerificado: f.mfa_verificado, exigeMfa: f.mfa_activo || roles.some((r) => ROLES_CON_SEGUNDO_FACTOR.includes(r.rol)) };
+    return { id: f.id, usuarioId: f.usuario_id, correo: f.correo, nombre: f.nombre, cargo: f.cargo, roles, mfaActivo: f.mfa_activo, mfaVerificado: f.mfa_verificado, exigeMfa: f.mfa_activo || exigeFactor(s, roles) };
   });
 }
+const exigeFactor = (s: Servicios, roles: Asignacion[]) => s.config.SEGUNDO_FACTOR === 'todos' || roles.some((r) => ROLES_CON_SEGUNDO_FACTOR.includes(r.rol));
 async function rolesDe(t: Tx, usuarioId: string): Promise<Asignacion[]> {
   return await t.q(
     `SELECT rol, programa_id, frente_id, NULL::uuid AS titular_id FROM asignaciones WHERE usuario_id = $1
@@ -83,7 +84,7 @@ export function rutasAcceso(app: FastifyInstance, s: Servicios) {
     if (!(await comprobarClave(clave, f?.clave_hash)) || f?.estado !== 'activo') { await anotar(s, kc, ki); throw new ErrorApp(401, 'El correo o la contraseña no son correctos.'); }
     await auth(async (t) => { await t.q('DELETE FROM intentos_acceso WHERE clave = $1', [kc]); await abrirSesion(s, t, res, f.id, false, req.headers['user-agent']); await t.q('SELECT registrar_acceso($1, $2, NULL)', [f.id, 'inicio de sesion']); });
     const roles = await auth((t) => rolesDe(t, f.id)); const mfa = await auth((t) => t.uno('SELECT mfa_activo FROM credenciales WHERE usuario_id = $1', [f.id]));
-    const exige = mfa!.mfa_activo || roles.some((r) => ROLES_CON_SEGUNDO_FACTOR.includes(r.rol));
+    const exige = mfa!.mfa_activo || exigeFactor(s, roles);
     return { paso: !exige ? 'dentro' : mfa!.mfa_activo ? 'segundo_factor' : 'configurar_segundo_factor' };
   });
 
