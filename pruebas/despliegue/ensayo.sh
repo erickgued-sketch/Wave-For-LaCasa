@@ -19,7 +19,7 @@ paso() { local t0 t; t0=$(date +%s%N); echo "▶ $1"; "${@:2}" >>"$T/registro" 2
 preparar() { # carpeta proyecto puerto
   git clone -q "$raiz" "$T/$1"; cd "$T/$1"; git checkout -q --detach "$(git -C "$raiz" rev-parse HEAD)"; git config user.name Ensayo; git config user.email ensayo@lacasa.prueba
   despliegue/preparar.sh pruebas "lacasa-$1.localhost"
-  sed -i "s/^PROYECTO=.*/PROYECTO=$2/;s/^PUERTO_HTTPS=.*/PUERTO_HTTPS=$3/;s/^PUERTO_HTTP=.*/PUERTO_HTTP=$(($3+1000))/;s/^PUERTO_EN_URL=.*/PUERTO_EN_URL=:$3/;s|^SMTP_URL=.*|SMTP_URL=smtp://receptor:2525|;s/^SMTP_REMITENTE=.*/SMTP_REMITENTE=ensayo@lacasa.prueba/;s/^ALERTAS_CORREO=.*/ALERTAS_CORREO=sistemas@lacasa.prueba/;s|^ALERTAS_URL=.*|ALERTAS_URL=http://receptor:9000|" .env.pruebas
+  sed -i "s/^PROYECTO=.*/PROYECTO=$2/;s/^PUERTO_HTTPS=.*/PUERTO_HTTPS=$3/;s/^PUERTO_HTTP=.*/PUERTO_HTTP=$(($3+1))/;s/^PUERTO_EN_URL=.*/PUERTO_EN_URL=:$3/;s|^SMTP_URL=.*|SMTP_URL=smtp://receptor:2525|;s/^SMTP_REMITENTE=.*/SMTP_REMITENTE=ensayo@lacasa.prueba/;s/^ALERTAS_CORREO=.*/ALERTAS_CORREO=sistemas@lacasa.prueba/;s|^ALERTAS_URL=.*|ALERTAS_URL=http://receptor:9000|" .env.pruebas
   printf 'VIGILANCIA_SEGUNDOS=1\nVIGILANCIA_FALLOS=2\n' >>.env.pruebas
 }
 recorrer() { # carpeta puerto orden
