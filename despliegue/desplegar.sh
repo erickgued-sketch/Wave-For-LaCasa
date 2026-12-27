@@ -63,10 +63,13 @@ for objetivo in aplicacion copias; do
   docker image inspect "$imagen:$rev" >/dev/null 2>&1 || git archive --format=tar "$rev" | docker buildx build --load --quiet ${CONSTRUCCION:-} "${secreto[@]}" --target "$objetivo" --build-arg "REVISION=$rev" -t "$imagen:$rev" - >/dev/null
 done
 echo '2/6 Comprobando la configuración'
-con config --quiet; con up -d --wait base; salida=$(con run --rm operador node dist/servidor/admin.js comprobar); echo "    $salida"
+con config --quiet; con up -d --wait base
+hay_datos() { [[ $(con exec -T base psql -U lacasa_propietario -d lacasa -XqAtc "SELECT count(*) FROM pg_namespace WHERE nspname = 'app'") == 1 ]]; }
+[[ $orden != --recuperar ]] || ! hay_datos || fallo 'La base de destino ya contiene una instalación. No se ha cambiado nada. Recupera la copia en una instalación vacía.'
+salida=$(con run --rm operador node dist/servidor/admin.js comprobar); echo "    $salida"
 if [[ $orden == --recuperar ]]; then
   echo "3/6 Restauración de la copia $marca"; con run --rm restauracion restaurar "$marca"; marca="recuperada desde $marca"
-elif echo '3/6 Copia previa'; [[ $(con exec -T base psql -U lacasa_propietario -d lacasa -XqAtc "SELECT count(*) FROM pg_namespace WHERE nspname = 'app'") == 1 ]]; then
+elif echo '3/6 Copia previa'; hay_datos; then
   marca=$(con run --rm copias crear | tail -n 1); [[ $marca == 20* ]] || fallo 'La copia previa no se completó. No se ha cambiado nada.'; echo "    Copia $marca"
 else marca='no necesaria: instalación nueva'; echo '    Instalación nueva: no hay datos que copiar'; fi
 echo '4/6 Migraciones'
