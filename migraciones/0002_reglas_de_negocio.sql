@@ -119,6 +119,10 @@ LANGUAGE sql SECURITY DEFINER SET search_path = app, pg_temp AS $$
   ON CONFLICT (usuario_id, clave) DO NOTHING
 $$;
 
+-- Número de objetivos asignados, sin importes: la puesta en marcha lo muestra a perfiles que no ven la cartera.
+CREATE FUNCTION app.objetivos_asignados() RETURNS integer
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = app, pg_temp AS $$ SELECT count(*)::integer FROM objetivos WHERE ambito <> 'iniciativa' $$;
+
 -- Personas activas que pueden ejercer un rol en un ámbito, incluidas suplencias vigentes.
 CREATE FUNCTION app.personas_con_rol(p_rol text, p_programa uuid, p_frente uuid) RETURNS SETOF uuid
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = app, pg_temp AS $$
@@ -714,6 +718,20 @@ BEGIN
   RETURN NEW;
 END $$;
 CREATE TRIGGER b_solicitud BEFORE INSERT ON app.solicitudes FOR EACH ROW EXECUTE FUNCTION app.solicitud_antes();
+
+-- El aviso de una solicitud deja de estar pendiente cuando la persona firma o la solicitud se resuelve.
+CREATE FUNCTION app.solicitud_atendida() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = app, pg_temp AS $$
+BEGIN
+  IF TG_TABLE_NAME = 'firmas' THEN
+    UPDATE avisos SET leido_en = now() WHERE usuario_id = NEW.usuario_id AND clave = 'solicitud-' || NEW.solicitud_id AND leido_en IS NULL;
+  ELSIF NEW.estado <> 'en_revision' THEN
+    UPDATE avisos SET leido_en = now() WHERE clave = 'solicitud-' || NEW.id AND leido_en IS NULL;
+  END IF;
+  RETURN NULL;
+END $$;
+CREATE TRIGGER z_atendida AFTER INSERT ON app.firmas FOR EACH ROW EXECUTE FUNCTION app.solicitud_atendida();
+CREATE TRIGGER z_atendida AFTER UPDATE OF estado ON app.solicitudes FOR EACH ROW EXECUTE FUNCTION app.solicitud_atendida();
 
 CREATE FUNCTION app.aprobar_plan(p_iniciativa uuid) RETURNS void
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = app, pg_temp AS $$

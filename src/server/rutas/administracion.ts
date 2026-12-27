@@ -26,7 +26,7 @@ export function rutasAdministracion(ruta: Ruta, s: Servicios) {
     exigirRol(sesion, 'administrador', 'transformacion', 'finanzas');
     const { reglas, confirmadas } = await leerReglas(tx); const org = await tx.uno('SELECT * FROM organizacion');
     const n = (await tx.uno(`SELECT (SELECT count(*)::int FROM programas WHERE activo) AS programas, (SELECT count(*)::int FROM frentes WHERE activo) AS frentes, (SELECT count(*)::int FROM usuarios WHERE estado = 'activo') AS activos,
-      (SELECT count(*)::int FROM usuarios WHERE estado = 'invitado') AS invitados, (SELECT count(*)::int FROM objetivos WHERE ambito <> 'iniciativa') AS objetivos, (SELECT last_value FROM secuencia_iniciativa) AS ultimo, (SELECT is_called FROM secuencia_iniciativa) AS usada`))!;
+      (SELECT count(*)::int FROM usuarios WHERE estado = 'invitado') AS invitados, objetivos_asignados() AS objetivos, (SELECT last_value FROM secuencia_iniciativa) AS ultimo, (SELECT is_called FROM secuencia_iniciativa) AS usada`))!;
     const catalogos = Object.fromEntries((await tx.q('SELECT tipo, count(*)::int AS n FROM catalogos WHERE activo GROUP BY 1')).map((c) => [c.tipo, c.n]));
     const roles = Object.fromEntries((await tx.q(`SELECT a.rol, count(DISTINCT a.usuario_id)::int AS n FROM asignaciones a JOIN usuarios u ON u.id = a.usuario_id AND u.estado = 'activo' GROUP BY 1`)).map((c) => [c.rol, c.n]));
     const flujos: Array<{ frente_id: string; frente: string; etapa: number; tipo: TipoBeneficio; firmas: string[]; falta: string }> = [];

@@ -44,12 +44,14 @@ export function rutasIniciativas(ruta: Ruta) {
     const porEtapa: Record<number, unknown> = {}; for (const e of [1, 2, 3, 4, 5] as Etapa[]) porEtapa[e] = await requisitos(tx, i, reglas, e, datos);
     const reqs = i.etapa < 5 ? (porEtapa[siguiente] as Awaited<ReturnType<typeof requisitos>>) : [];
     const caso = await tx.q('SELECT * FROM casos_negocio WHERE iniciativa_id = $1 ORDER BY version DESC', id);
-    const firmas = i.etapa < 5 ? firmasPara('etapa', siguiente, i.tipo_beneficio, reglas, i.etapa) : []; const gente = await aprobadores(tx, i, firmas, usuario);
     const permisos = (await tx.uno(`SELECT $1::uuid IN (SELECT iniciativas_editables()) AS editar, $1::uuid IN (SELECT iniciativas_de_finanzas()) AS finanzas, tiene_rol(ARRAY['transformacion','lider_frente'], $2, $3) AS gestionar`, [i.id, i.programa_id, i.frente_id]))!;
+    const firmas = i.etapa < 5 ? firmasPara('etapa', siguiente, i.tipo_beneficio, reglas, i.etapa) : []; const gente = await aprobadores(tx, i, firmas, null); let falta = firmas.length ? faltaAprobador(gente) : null;
+    // Quien solicita no puede firmar: si su firma es la única disponible, debe solicitarlo otra persona.
+    if (!falta && permisos.editar && firmas.length && faltaAprobador(await aprobadores(tx, i, firmas, usuario))) falta = 'Tu firma es necesaria en esta etapa, así que la solicitud debe hacerla otra persona, por ejemplo quien es responsable de la iniciativa.';
     return {
       iniciativa: i, fila, resultado: r, ejercicio: c.ejercicio, ultimo_cerrado: c.ultimo_cerrado, hoy: c.hoy, reglas,
       ritmo: ritmoAnualizado(r.meses, recurrenteMensual(c.resultados, i.id, c.valores, c.contexto), caso[0]?.estacional ?? false),
-      requisitos: porEtapa, aprobadores: gente, falta_aprobador: firmas.length ? faltaAprobador(gente) : null, puede: { ...permisos, editar: permisos.editar && i.situacion !== 'cancelada', firmar: [...new Set(sesion.roles.map((x) => x.rol))] },
+      requisitos: porEtapa, aprobadores: gente, falta_aprobador: falta, puede: { ...permisos, editar: permisos.editar && i.situacion !== 'cancelada', firmar: [...new Set(sesion.roles.map((x) => x.rol))] },
       recomendaciones: recomendar({ requisitos: reqs, financiero: fila.financiero, ejecucion: fila.ejecucion, diasSinActualizar: fila.dias_sin_actualizar, sinPrevision: r.faltantes.filter((x) => x.falta === 'prevision').length, etapa: i.etapa, reglas, bloqueos: fila.bloqueos }),
       caso, etapas: await tx.q('SELECT * FROM etapas_historial WHERE iniciativa_id = $1 ORDER BY momento, id', id),
       solicitudes: await tx.q(`SELECT s.*, coalesce((SELECT json_agg(f.* ORDER BY f.creado_en) FROM firmas f WHERE f.solicitud_id = s.id), '[]') AS firmas FROM solicitudes s WHERE s.iniciativa_id = $1 ORDER BY s.creado_en DESC`, id),

@@ -5,7 +5,7 @@ import { enviar, ErrorApi, mensajeDe, type Fila } from './api';
 import { useYo } from './contexto';
 import { abrirDialogo, Boton, Dialogo, notificar } from './ui';
 
-export interface CampoDef { clave: string; etiqueta: string; tipo?: 'texto' | 'area' | 'numero' | 'importe' | 'fecha' | 'opcion' | 'persona' | 'si_no' | 'etiquetas' | 'correo' | 'clave'; auto?: string; opciones?: Array<[string, string]>; obligatorio?: boolean; ayuda?: ReactNode; ancho?: 1 | 2; mostrar?: (v: Fila) => boolean; vacio?: string; min?: string; roles?: string[] }
+export interface CampoDef { clave: string; etiqueta: string; tipo?: 'texto' | 'titulo' | 'area' | 'numero' | 'importe' | 'fecha' | 'opcion' | 'persona' | 'si_no' | 'etiquetas' | 'correo' | 'clave'; auto?: string; opciones?: Array<[string, string]>; obligatorio?: boolean; ayuda?: ReactNode; ancho?: 1 | 2; mostrar?: (v: Fila) => boolean; vacio?: string; min?: string; roles?: string[] }
 type Def = Pick<CampoDef, 'auto' | 'tipo' | 'opciones' | 'vacio' | 'min' | 'roles'>;
 
 /** Del dato guardado al texto editable y al revés. */
@@ -16,6 +16,7 @@ export function deTexto(d: Def, t: string): unknown {
 }
 export function Control({ d, valor, poner, id, desactivado, autoFocus, invalido, descrito, onBlur, onKeyDown, etiqueta }: { d: Def; valor: string; poner: (t: string) => void; id?: string; desactivado?: boolean; autoFocus?: boolean; invalido?: boolean; descrito?: string; onBlur?: () => void; onKeyDown?: (e: React.KeyboardEvent) => void; etiqueta?: string }) {
   const { personas } = useYo(); const p = { id, value: valor, disabled: desactivado, autoFocus, 'aria-invalid': invalido || undefined, 'aria-describedby': descrito, 'aria-label': etiqueta, onBlur, onKeyDown };
+  if (d.tipo === 'titulo') return <textarea {...p} rows={1} onChange={(e) => poner(e.target.value.replace(/\s*\n\s*/g, ' '))} />;
   if (d.tipo === 'area') return <textarea {...p} rows={3} onChange={(e) => poner(e.target.value)} />;
   if (d.tipo === 'opcion' || d.tipo === 'persona' || d.tipo === 'si_no') {
     const l: Array<[string, string]> = d.tipo === 'persona' ? personas.filter((x) => x.id === valor || (x.estado !== 'desactivado' && (!d.roles || x.roles.some((r) => d.roles!.includes(r))))).map((x) => [x.id, x.estado === 'desactivado' ? `${x.nombre} (baja)` : x.nombre]) : d.tipo === 'si_no' ? [['si', 'Sí'], ['no', 'No']] : d.opciones ?? [];
@@ -26,7 +27,7 @@ export function Control({ d, valor, poner, id, desactivado, autoFocus, invalido,
 export const mostrarValor = (d: Def, v: unknown, persona: (id: string) => string): string => { if (v === null || v === undefined || v === '' || (Array.isArray(v) && !v.length)) return ''; switch (d.tipo) { case 'importe': return euros(v as number, 'eur', { exacto: true }); case 'fecha': return fecha(v as string); case 'persona': return persona(v as string); case 'opcion': return d.opciones?.find(([k]) => k === v)?.[1] ?? String(v); case 'si_no': return v ? 'Sí' : 'No'; case 'etiquetas': return (v as string[]).join(', '); case 'numero': return String(v).replace('.', ','); default: return String(v); } };
 
 // ------------------------------------------------------------- Formularios
-export function Formulario({ campos, inicial = {}, enviarValores, boton = 'Guardar', cancelar, extra, pie = true }: { campos: CampoDef[]; inicial?: Fila; enviarValores: (v: Fila) => Promise<unknown>; boton?: string; cancelar?: () => void; extra?: (v: Fila) => ReactNode; pie?: boolean }) {
+export function Formulario({ campos, inicial = {}, enviarValores, boton = 'Guardar', cancelar, extra, pie = true, enfocar: alAbrir = false }: { campos: CampoDef[]; inicial?: Fila; enviarValores: (v: Fila) => Promise<unknown>; boton?: string; cancelar?: () => void; extra?: (v: Fila) => ReactNode; pie?: boolean; enfocar?: boolean }) {
   const base = useId(); const [t, setT] = useState<Record<string, string>>(() => Object.fromEntries(campos.map((c) => [c.clave, aTexto(c, inicial[c.clave] ?? (c.tipo === 'si_no' ? false : null))]))); const [errores, setErrores] = useState<Record<string, string>>({}); const [general, setGeneral] = useState(''); const [trabajando, setTrabajando] = useState(false); const forma = useRef<HTMLFormElement>(null);
   const visibles = campos.filter((c) => !c.mostrar || c.mostrar(t)); const enfocar = (e: Record<string, string>) => { const k = visibles.find((c) => e[c.clave]); if (k) requestAnimationFrame(() => forma.current?.querySelector<HTMLElement>(`[id="${base}${k.clave}"]`)?.focus()); };
   const guardar = async () => {
@@ -37,13 +38,13 @@ export function Formulario({ campos, inicial = {}, enviarValores, boton = 'Guard
   };
   return <form ref={forma} noValidate onSubmit={(e) => { e.preventDefault(); void guardar(); }}>
     <div className="campos">{visibles.map((c, i) => <div key={c.clave} className={`campo ${c.ancho === 1 || (c.ancho === undefined && c.tipo && c.tipo !== 'area' && c.tipo !== 'texto') ? '' : 'doble'}`}><label htmlFor={base + c.clave}>{c.etiqueta}{c.obligatorio && <span className="obligatorio" title="Obligatorio"> *</span>}</label>
-      <Control d={c} id={base + c.clave} valor={t[c.clave] ?? ''} poner={(x) => { setT((y) => ({ ...y, [c.clave]: x })); if (errores[c.clave]) setErrores(({ [c.clave]: _, ...r }) => r); }} autoFocus={i === 0} invalido={Boolean(errores[c.clave])} descrito={errores[c.clave] || c.ayuda ? `${base}${c.clave}a` : undefined} />
+      <Control d={c} id={base + c.clave} valor={t[c.clave] ?? ''} poner={(x) => { setT((y) => ({ ...y, [c.clave]: x })); if (errores[c.clave]) setErrores(({ [c.clave]: _, ...r }) => r); }} autoFocus={alAbrir && i === 0} invalido={Boolean(errores[c.clave])} descrito={errores[c.clave] || c.ayuda ? `${base}${c.clave}a` : undefined} />
       {(errores[c.clave] || c.ayuda) && <p id={`${base}${c.clave}a`} className={errores[c.clave] ? 'error-campo' : 'ayuda-campo'}>{errores[c.clave] ?? c.ayuda}</p>}</div>)}</div>
     {extra?.(t)}{general && <p className="error-general" role="alert">{general}</p>}
     {pie && <div className="pie-formulario">{cancelar && <Boton onClick={cancelar}>Cancelar</Boton>}<Boton tipo="primario" type="submit" trabajando={trabajando}>{trabajando ? 'Guardando…' : boton}</Boton></div>}</form>;
 }
 export const abrirFormulario = <T,>(titulo: string, campos: CampoDef[], guardar: (v: Fila) => Promise<T>, o: { inicial?: Fila; boton?: string; ancho?: number; intro?: ReactNode; extra?: (v: Fila) => ReactNode } = {}) =>
-  abrirDialogo<T>((cerrar) => <Dialogo titulo={titulo} cerrar={() => cerrar()} ancho={o.ancho ?? 620}>{o.intro && <div className="texto">{o.intro}</div>}<Formulario campos={campos} inicial={o.inicial} boton={o.boton} extra={o.extra} cancelar={() => cerrar()} enviarValores={async (v) => cerrar(await guardar(v))} /></Dialogo>);
+  abrirDialogo<T>((cerrar) => <Dialogo titulo={titulo} cerrar={() => cerrar()} ancho={o.ancho ?? 620}>{o.intro && <div className="texto">{o.intro}</div>}<Formulario enfocar campos={campos} inicial={o.inicial} boton={o.boton} extra={o.extra} cancelar={() => cerrar()} enviarValores={async (v) => cerrar(await guardar(v))} /></Dialogo>);
 
 // ------------------------------------------- Guardado con control de versión
 export type Etiquetas = Record<string, CampoDef>;
