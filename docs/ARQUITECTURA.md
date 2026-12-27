@@ -58,3 +58,4 @@ Política de contenido restrictiva, sin código ni fuentes de terceros. El naveg
 - Un servidor único implica una parada breve al actualizar. Para eliminarla hace falta una plataforma con varias instancias.
 - No hay conexión con el ERP. Los importes reales se introducen o se importan por CSV.
 - El inicio de sesión corporativo (SSO) no está incluido.
+- Con `ALMACEN=s3`, las copias de las evidencias dependen del proveedor: activa el versionado y la réplica del almacén.
