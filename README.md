@@ -8,7 +8,9 @@ Consulta [docs/ESTADO.md](docs/ESTADO.md) para saber qué está comprobado, qué
 
 ## Poner en servicio
 
-Necesitas un servidor Linux con Docker (Compose v2), Git, un dominio interno y un buzón SMTP. Los detalles están en [docs/DESPLIEGUE.md](docs/DESPLIEGUE.md).
+**En la nube:** una sola orden instala todo en un servidor Ubuntu nuevo. Está en [docs/DESPLIEGUE.md](docs/DESPLIEGUE.md#en-la-nube-con-una-sola-orden).
+
+**En un servidor de la empresa:** necesitas un servidor Linux con Docker (Compose v2), Git, un dominio interno y un buzón SMTP. Los detalles están en [docs/DESPLIEGUE.md](docs/DESPLIEGUE.md).
 
 ```bash
 despliegue/preparar.sh produccion transformacion.tu-dominio.es   # crea .env.produccion con claves aleatorias

@@ -1,9 +1,9 @@
 # Matriz de aceptación
 
-- **Revisión probada:** `60111c88204b1d7c6cdeb8b7deac5960292bd355`
+- **Revisión probada:** `9e78c4e8ee29c2776b1330d77e535fc9e01b03e7`
 - **Fecha:** 27 de diciembre de 2026
 - **Resultado:** **96 de 100.** Los once criterios ★ están verificados. La meta es 97: falta el criterio 02
-- **Entorno:** instalaciones desechables con datos de prueba. No hay ningún despliegue en un servidor de Lacasa
+- **Entorno:** instalaciones desechables con datos de prueba. No hay ningún despliegue en un servidor real
 
 Cada fila suma todos sus puntos o ninguno. Esta puntuación mide los 25 criterios del encargo; no es un porcentaje de equivalencia con ningún producto comercial.
 
@@ -44,8 +44,8 @@ Ningún control pendiente se da por superado.
 
 | Control | Estado | Evidencia | Falta |
 |---|---|---|---|
-| Despliegue privado | **Pendiente** | Ensayo de operación: HTTPS, revisión exacta, dependencias correctas, acceso anónimo bloqueado y red no autorizada sin respuesta | Un servidor autorizado y su dirección |
-| Primer administrador | **Pendiente** | Procedimiento probado por HTTPS con correo SMTP: invitación de un solo uso, contraseña propia y segundo factor | Que Lacasa designe a la persona |
+| Despliegue privado | **Pendiente** | Ensayo de operación: HTTPS, revisión exacta, dependencias correctas, acceso anónimo bloqueado y red no autorizada sin respuesta | Contratar el servidor en la nube y ejecutar en él el instalador |
+| Primer administrador | **Pendiente** | Procedimiento probado por HTTPS con correo SMTP: invitación de un solo uso, contraseña propia y segundo factor | Persona designada el 27 de diciembre de 2026. Recibirá la invitación al instalar |
 | Operación multiusuario | Superado | Ocho cuentas separadas: alta, acceso, cambios compartidos, desactivación y rechazos | — |
 | Flujo completo | Superado | L0–L5, seis cierres y acta en la misma versión, con datos de prueba aislados | — |
 | Integridad | Superado | Instalación vacía, actualización con huella idéntica en cada tabla, totales conciliados y evidencias privadas | — |
@@ -60,35 +60,44 @@ Se ejecuta con `pruebas/despliegue/ensayo.sh` y también en cada cambio en GitHu
 
 | Paso | Resultado | Duración |
 |---|---|---|
-| Despliegue de una instalación nueva desde la revisión exacta | Superado | 18,1 s |
-| Una red no autorizada no recibe respuesta | Superado | 3,3 s |
-| Invitación privada de la primera persona administradora, por correo | Superado | 0,8 s |
-| Trabajo real por HTTPS: ocho cuentas, L0–L5, seis cierres, acta, permisos y evidencia privada | Superado | 4,5 s |
-| Copia cifrada de la base y de las evidencias | Superado | 3,2 s |
-| Restauración en destino aislado con verificación de integridad | Superado | 1,6 s |
-| Una copia alterada se detecta y queda registrada como fallida | Superado | 1,5 s |
-| Actualización a una versión posterior, con copia previa y migración | Superado | 15,7 s |
-| Tras actualizar, cifras, acta, etapas, evidencias y sesiones se conservan | Superado | 0,7 s |
-| Una versión defectuosa se rechaza y vuelve sola la versión activa | Superado | 18,9 s |
+| Despliegue de una instalación nueva desde la revisión exacta | Superado | 15,6 s |
+| Una red no autorizada no recibe respuesta | Superado | 3,1 s |
+| Invitación privada de la primera persona administradora, por correo | Superado | 0,7 s |
+| Trabajo real por HTTPS: ocho cuentas, L0–L5, seis cierres, acta, permisos y evidencia privada | Superado | 3,6 s |
+| Copia cifrada de la base y de las evidencias | Superado | 3,1 s |
+| Restauración en destino aislado con verificación de integridad | Superado | 1,4 s |
+| Una copia alterada se detecta y queda registrada como fallida | Superado | 1,3 s |
+| Actualización a una versión posterior, con copia previa y migración | Superado | 15,0 s |
+| Tras actualizar, cifras, acta, etapas, evidencias y sesiones se conservan | Superado | 0,6 s |
+| Una versión defectuosa se rechaza y vuelve sola la versión activa | Superado | 17,9 s |
 | Reversión a la versión anterior sin tocar los datos | Superado | 8,4 s |
 | Tras revertir, los datos siguen íntegros | Superado | 0,6 s |
-| La versión revertida admite trabajo | Superado | 0,7 s |
+| La versión revertida admite trabajo | Superado | 0,6 s |
 | Caída de la base: alerta por correo y canal interno, y aviso de recuperación | Superado | 3,5 s |
 | Los registros no contienen claves, sesiones ni datos de negocio | Superado | 0,1 s |
 | Recuperar sobre una instalación con datos se rechaza sin cambiar nada | Superado | 5,0 s |
 | Recuperación completa en otra instalación vacía | Superado | 15,9 s |
 | En la instalación recuperada, las personas entran y encuentran todo igual | Superado | 1,1 s |
 
-**Restauración en destino aislado:** copia `20261227T062013`, 49 tablas, 635 filas y 13 evidencias comprobadas por huella en 1,1 s, el 27 de diciembre de 2026. Son datos de prueba: con la cartera real tardará más.
+**Restauración en destino aislado:** copia `20261227T070248`, 49 tablas, 639 filas y 13 evidencias comprobadas por huella en 1,0 s, el 27 de diciembre de 2026. Son datos de prueba: con la cartera real tardará más.
+
+## Ensayo del instalador en la nube
+
+Se ejecuta con `pruebas/despliegue/ensayo-nube.sh` en un Ubuntu 24.04 recién creado y contesta a las preguntas como una persona. Usa un correo cifrado con contraseña y Pebble, el servidor de pruebas de Let's Encrypt.
+
+- **Comprobado:** respuestas equivocadas y su corrección, instalación de Docker, emisión del certificado, invitación por correo o en consola, segundo factor obligatorio, claves fuera de la pantalla, reintento tras un fallo del certificado y actualización con copia previa.
+- **Sin comprobar hasta instalar en un servidor real:** los certificados públicos de Let's Encrypt, el envío con Gmail y los cortafuegos de cada proveedor.
 
 ## Pruebas ejecutadas
 
 | Batería | Resultado |
 |---|---|
 | Unitarias: motor de beneficios, etapas, hitos, fechas e importes | 37 de 37 |
-| Integración: datos, permisos, flujos, cierres, importación y tareas | 41 de 41 |
+| Integración: datos, permisos, flujos, cierres, importación y tareas | 42 de 42 |
 | Navegador: instalación, cartera, cierre y accesibilidad | 21 de 21 |
 | Ensayo completo de operación | 18 de 18 pasos |
+| Instalador en la nube, abierto a internet y con correo | 10 de 10 pasos |
+| Instalador en la nube, por IP, sin correo y con un primer intento fallido | 11 de 11 pasos |
 | Dependencias de producción con vulnerabilidades conocidas (`npm audit`) | 0 |
 | Secretos en el código y en el historial | Sin hallazgos |
 

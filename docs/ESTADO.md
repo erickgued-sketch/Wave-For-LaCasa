@@ -2,26 +2,25 @@
 
 **Pendiente de puesta en servicio** · 27 de diciembre de 2026
 
-La aplicación está terminada y probada. Falta instalarla en un servidor de Lacasa.
+La aplicación está terminada y probada. El propietario ha elegido alojarla en la nube, y la instalación se hace con una sola orden. Falta contratar el servidor y ejecutarla.
 
-- **Revisión probada:** `60111c88204b1d7c6cdeb8b7deac5960292bd355`, rama `claude/kind-pasteur-spyfh7`
+- **Revisión probada:** `9e78c4e8ee29c2776b1330d77e535fc9e01b03e7`, rama `claude/kind-pasteur-spyfh7`
 - **Aceptación:** 96 de 100, con todos los criterios ★ verificados. Detalle en [ACEPTACION.md](ACEPTACION.md)
-- **Despliegues en servidores de Lacasa:** ninguno
+- **Despliegues en servidores reales:** ninguno
 
 ## Qué bloquea la puesta en servicio
 
 | Bloqueo | Qué hace falta | Quién |
 |---|---|---|
-| No hay un destino autorizado | Servidor Linux con Docker, dominio interno, certificado y acceso para instalar | Sistemas |
-| No hay primera persona administradora | Nombre y correo corporativo de quien la recibirá | Dirección o Transformación |
-| No hay correo saliente | Cuenta SMTP para invitaciones, recuperación de acceso y alertas | Sistemas |
+| No hay servidor en la nube | Contratar uno con Ubuntu 24.04, 4 GB de memoria e IP pública. Es un gasto y una cuenta que corresponden al propietario | Propietario |
+| Falta la contraseña de aplicación del buzón de envío | Crearla en la cuenta de Google y escribirla en la consola del servidor cuando se pida | Propietario |
 | Meta de 97 puntos | Las tres imágenes de Wave que cita el encargo, para el criterio 02 | Quien pueda abrirlas |
 
 ## Siguiente acción
 
-1. Preparar el servidor y seguir [DESPLIEGUE.md](DESPLIEGUE.md).
-2. Desplegar la revisión probada e invitar a la primera persona administradora.
-3. Repetir en ese servidor la copia y el ensayo de restauración, y anotar los resultados en ACEPTACION.md.
+1. Contratar el servidor y abrir su consola.
+2. Ejecutar el instalador de [DESPLIEGUE.md](DESPLIEGUE.md#en-la-nube-con-una-sola-orden). Muestra la dirección y envía la invitación a la persona administradora designada.
+3. Repetir en ese servidor el ensayo de restauración con `despliegue/desplegar.sh produccion --ensayar`, y anotar los resultados en ACEPTACION.md.
 4. Comparar la interfaz con las tres imágenes y completar [COMPARACION_VISUAL.md](COMPARACION_VISUAL.md).
 
 ## Decisiones que corresponden a Lacasa
@@ -38,7 +37,8 @@ Ninguna impide usar la aplicación.
 
 | Incidencia | Efecto |
 |---|---|
-| La vigilancia funciona en el mismo servidor | No avisa si cae la máquina entera. Hay que añadir la dirección a la supervisión corporativa |
+| Las copias diarias quedan en el mismo servidor | Hay que activar además las del proveedor o llevarlas a otro equipo |
+| La vigilancia funciona en el mismo servidor | No avisa si cae la máquina entera. Conviene añadir la dirección a un servicio externo que la compruebe |
 | Actualizar implica una parada breve | Conviene hacerlo fuera del horario de trabajo. Su duración no se ha medido |
 | Los campos de fecha siguen el idioma del navegador | En un navegador en inglés aparecen como mes/día/año. El dato guardado es correcto |
 | El despliegue desde GitHub no se ha ejecutado | Necesita el servidor y sus secretos. El mismo proceso está probado desde la consola |
