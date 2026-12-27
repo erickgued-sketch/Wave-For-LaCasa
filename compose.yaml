@@ -96,6 +96,8 @@ services:
       COPIAS_MENSUALES: ${COPIAS_MENSUALES:-12}
       ENSAYO_DIA: ${ENSAYO_DIA:-1}
     volumes: ["evidencias:/datos/evidencias:ro", "${COPIAS_DESTINO:-copias}:/copias"]
+    # La imagen de PostgreSQL declara un volumen que aquí no se usa: así no queda uno vacío por contenedor.
+    tmpfs: ["/var/lib/postgresql/data"]
     networks: [interna]
     depends_on: { base: { condition: service_healthy } }
     cap_drop: [ALL]
@@ -106,6 +108,7 @@ services:
     profiles: [operacion]
     environment: *copias
     volumes: ["evidencias:/datos/evidencias", "${COPIAS_DESTINO:-copias}:/copias:ro"]
+    tmpfs: ["/var/lib/postgresql/data"]
     networks: [interna]
     depends_on: { base: { condition: service_healthy } }
     cap_drop: [ALL]

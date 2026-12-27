@@ -7,7 +7,7 @@ raiz=$(cd "$(dirname "$0")/../.." && pwd); resultados=$(realpath -m "${1:-$raiz/
 [[ ${ENTORNO:-} != produccion ]] || { echo 'Ensayo cancelado: ENTORNO=produccion.'; exit 1; }
 revision=$(git -C "$raiz" rev-parse HEAD); id=$(openssl rand -hex 3); T=$(mktemp -d); A=lacasa-ensayo-$id-a; B=lacasa-ensayo-$id-b; mkdir -p "$(dirname "$resultados")"
 orden() { IMAGEN=x IMAGEN_COPIAS=x docker compose --env-file .env.pruebas "$@"; }
-limpiar() { local r=${resultado:-1}; set +e; docker rm -f "receptor-$id" >/dev/null 2>&1; for d in a b; do [[ -d $T/$d ]] && (cd "$T/$d" && IMAGEN=x IMAGEN_COPIAS=x docker compose --env-file .env.pruebas --profile operacion down -v -t 2 >/dev/null 2>&1); done
+limpiar() { local r=${resultado:-1}; set +e; docker rm -f "receptor-$id" >/dev/null 2>&1; for d in a b; do [[ -d $T/$d ]] && (cd "$T/$d" && IMAGEN=x IMAGEN_COPIAS=x docker compose --env-file .env.pruebas --profile operacion down -v -t 2 >/dev/null 2>&1); done; docker volume rm "${B}_copias" >/dev/null 2>&1
   docker images --format '{{.Repository}}:{{.Tag}}' | grep -E "^lacasa(-copias)?:($(IFS='|'; echo "${desechables[*]:-ninguna}"))$" | xargs -r docker rmi -f >/dev/null 2>&1; [[ $r == 0 ]] || { echo "Ensayo NO superado (código $r). Registro: $T/registro"; tail -n 25 "$T/registro"; return; }; rm -rf "$T"; }
 exec 7>&1; trap 'resultado=$?; limpiar >&7 2>&7' EXIT; desechables=()
 echo "# Ensayo de operación
