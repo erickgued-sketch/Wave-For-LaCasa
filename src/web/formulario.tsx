@@ -5,13 +5,13 @@ import { enviar, ErrorApi, mensajeDe, type Fila } from './api';
 import { useYo } from './contexto';
 import { abrirDialogo, Boton, Dialogo, notificar } from './ui';
 
-export interface CampoDef { clave: string; etiqueta: string; tipo?: 'texto' | 'area' | 'numero' | 'importe' | 'fecha' | 'opcion' | 'persona' | 'si_no' | 'etiquetas' | 'correo'; opciones?: Array<[string, string]>; obligatorio?: boolean; ayuda?: ReactNode; ancho?: 1 | 2; mostrar?: (v: Fila) => boolean; vacio?: string; min?: string; roles?: string[] }
-type Def = Pick<CampoDef, 'tipo' | 'opciones' | 'vacio' | 'min' | 'roles'>;
+export interface CampoDef { clave: string; etiqueta: string; tipo?: 'texto' | 'area' | 'numero' | 'importe' | 'fecha' | 'opcion' | 'persona' | 'si_no' | 'etiquetas' | 'correo' | 'clave'; auto?: string; opciones?: Array<[string, string]>; obligatorio?: boolean; ayuda?: ReactNode; ancho?: 1 | 2; mostrar?: (v: Fila) => boolean; vacio?: string; min?: string; roles?: string[] }
+type Def = Pick<CampoDef, 'auto' | 'tipo' | 'opciones' | 'vacio' | 'min' | 'roles'>;
 
 /** Del dato guardado al texto editable y al revés. */
 export const aTexto = (d: Def, v: unknown): string => (v === null || v === undefined ? '' : d.tipo === 'importe' ? eurosEditables(v as number) : d.tipo === 'numero' ? String(v).replace('.', ',') : d.tipo === 'etiquetas' ? (v as string[]).join(', ') : d.tipo === 'si_no' ? (v ? 'si' : 'no') : String(v));
 export function deTexto(d: Def, t: string): unknown {
-  const x = t.trim(); if (d.tipo === 'etiquetas') return x ? [...new Set(x.split(',').map((e) => e.trim()).filter(Boolean))] : []; if (d.tipo === 'si_no') return x === 'si'; if (!x) return null;
+  if (d.tipo === 'clave') return t || null; const x = t.trim(); if (d.tipo === 'etiquetas') return x ? [...new Set(x.split(',').map((e) => e.trim()).filter(Boolean))] : []; if (d.tipo === 'si_no') return x === 'si'; if (!x) return null;
   if (d.tipo === 'importe') return aCentimos(x); if (d.tipo === 'numero') { const n = Number(x.includes(',') ? x.replace(/\./g, '').replace(',', '.') : x); if (!Number.isFinite(n)) throw new Error(`«${x}» no es un número válido.`); return n; } return x;
 }
 export function Control({ d, valor, poner, id, desactivado, autoFocus, invalido, descrito, onBlur, onKeyDown, etiqueta }: { d: Def; valor: string; poner: (t: string) => void; id?: string; desactivado?: boolean; autoFocus?: boolean; invalido?: boolean; descrito?: string; onBlur?: () => void; onKeyDown?: (e: React.KeyboardEvent) => void; etiqueta?: string }) {
@@ -21,7 +21,7 @@ export function Control({ d, valor, poner, id, desactivado, autoFocus, invalido,
     const l: Array<[string, string]> = d.tipo === 'persona' ? personas.filter((x) => x.id === valor || (x.estado !== 'desactivado' && (!d.roles || x.roles.some((r) => d.roles!.includes(r))))).map((x) => [x.id, x.estado === 'desactivado' ? `${x.nombre} (baja)` : x.nombre]) : d.tipo === 'si_no' ? [['si', 'Sí'], ['no', 'No']] : d.opciones ?? [];
     return <select {...p} onChange={(e) => poner(e.target.value)}>{d.tipo !== 'si_no' && <option value="">{d.vacio ?? 'Sin seleccionar'}</option>}{l.map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select>;
   }
-  return <input {...p} type={d.tipo === 'fecha' ? 'date' : d.tipo === 'correo' ? 'email' : 'text'} min={d.min} inputMode={d.tipo === 'numero' || d.tipo === 'importe' ? 'decimal' : undefined} autoComplete="off" className={d.tipo === 'importe' || d.tipo === 'numero' ? 'cifra' : undefined} onChange={(e) => poner(e.target.value)} />;
+  return <input {...p} type={d.tipo === 'fecha' ? 'date' : d.tipo === 'correo' ? 'email' : d.tipo === 'clave' ? 'password' : 'text'} min={d.min} inputMode={d.tipo === 'numero' || d.tipo === 'importe' ? 'decimal' : undefined} autoComplete={d.auto ?? 'off'} className={d.tipo === 'importe' || d.tipo === 'numero' ? 'cifra' : undefined} onChange={(e) => poner(e.target.value)} />;
 }
 export const mostrarValor = (d: Def, v: unknown, persona: (id: string) => string): string => { if (v === null || v === undefined || v === '' || (Array.isArray(v) && !v.length)) return ''; switch (d.tipo) { case 'importe': return euros(v as number, 'eur', { exacto: true }); case 'fecha': return fecha(v as string); case 'persona': return persona(v as string); case 'opcion': return d.opciones?.find(([k]) => k === v)?.[1] ?? String(v); case 'si_no': return v ? 'Sí' : 'No'; case 'etiquetas': return (v as string[]).join(', '); case 'numero': return String(v).replace('.', ','); default: return String(v); } };
 

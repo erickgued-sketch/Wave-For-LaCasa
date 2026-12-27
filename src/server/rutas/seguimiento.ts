@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { leerFiltros } from '../../shared/cartera';
 import { TIPOS_INDICADOR, lunesDe, type TipoIndicador } from '../../shared/dominio';
 import { ErrorApp, type Tx } from '../bd';
-import { cargarCartera } from '../cartera';
+import { cargarCartera, detalleValores } from '../cartera';
 import { actualizar, cts, fechaIso, insertar, nulo, obligatorio, texto, uuid, type Ruta } from '../contexto';
 import { iniciativaPorId } from '../etapas';
 
@@ -113,9 +113,8 @@ export function rutasSeguimiento(ruta: Ruta) {
       case 'riesgos': return { ...base, filas: await tx.q(`SELECT r.*, ${con} FROM riesgos r JOIN iniciativas i ON i.id = r.iniciativa_id WHERE i.id = ANY ($1) ORDER BY (r.estado = 'abierto') DESC, r.probabilidad * r.impacto DESC, i.codigo`, [ids]) };
       case 'acciones': return { ...base, filas: await tx.q(`SELECT a.*, ${con}, r.fecha AS fecha_reunion FROM acciones a LEFT JOIN iniciativas i ON i.id = a.iniciativa_id LEFT JOIN reuniones r ON r.id = a.reunion_id WHERE i.id = ANY ($1) OR (a.iniciativa_id IS NULL AND $2) ORDER BY (a.estado IN ('pendiente','en_curso')) DESC, a.fecha`, [ids, Object.keys(f).filter((k) => !['ejercicio', 'hasta'].includes(k) && f[k as keyof typeof f] !== undefined).length === 0]) };
       case 'impactos': {
-        const permitidas = new Set(ids);
         const l = await tx.q(`SELECT l.*, ${con} FROM lineas_impacto l JOIN iniciativas i ON i.id = l.iniciativa_id WHERE l.activa AND i.id = ANY ($1) ORDER BY i.codigo, l.creado_en`, [ids]);
-        return { ...base, filas: l, valores: c.valores.filter((v) => permitidas.has(v.iniciativaId)).map((v) => ({ iniciativa_id: v.iniciativaId, origen_id: v.origenId, origen_codigo: v.origen_codigo, linea_id: v.lineaId, valor_id: v.valorId, concepto: v.concepto, en_ebitda: v.enEbitda, mes: v.mes, medida: v.medida, version: v.version, importe_cts: v.importeCts, desde_pb: v.desdePb, hasta_pb: v.hastaPb, evidencia_id: v.evidenciaId, centro_id: v.centroId })) };
+        return { ...base, filas: l, valores: detalleValores(c, f).map((v) => ({ aporta_cts: v.aporta, iniciativa_id: v.iniciativaId, origen_id: v.origenId, origen_codigo: v.origen_codigo, linea_id: v.lineaId, valor_id: v.valorId, concepto: v.concepto, en_ebitda: v.enEbitda, mes: v.mes, medida: v.medida, version: v.version, importe_cts: v.importeCts, desde_pb: v.desdePb, hasta_pb: v.hastaPb, evidencia_id: v.evidenciaId, centro_id: v.centroId })) };
       }
       default: throw new ErrorApp(404, 'La vista no existe.');
     }

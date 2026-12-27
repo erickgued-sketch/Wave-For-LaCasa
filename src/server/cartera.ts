@@ -1,7 +1,7 @@
 import type { Cartera, Decision, EstadoSemanal, FilaCartera, Filtros } from '../shared/cartera';
 import { normalizar } from '../shared/cartera';
 import { CONCEPTOS, diasEntre, type Concepto } from '../shared/dominio';
-import { agregar, avancePonderado, calcularIniciativa, cascada, objetivoDelAmbito, REGLAS_INICIALES, semaforoEjecucion, semaforoFinanciero, type Contexto, type HitoMotor, type Objetivo, type Reglas, type Resultado, type Valor } from '../shared/motor';
+import { admite, agregar, aportacion, avancePonderado, calcularIniciativa, cascada, mesDeCorte, objetivoDelAmbito, REGLAS_INICIALES, semaforoEjecucion, semaforoFinanciero, type Contexto, type HitoMotor, type Objetivo, type Reglas, type Resultado, type Valor } from '../shared/motor';
 import type { Fila, Tx } from './bd';
 
 export type ReglasVigentes = Reglas & { requisitosOpcionales: string[] };
@@ -33,7 +33,7 @@ export async function leerObjetivos(tx: Tx, ejercicio: number): Promise<Objetivo
 const resumir = (r: Resultado) => { const { meses: _m, faltantes, ...x } = r; return { ...x, faltan: faltantes.length }; };
 const agrupar = <T,>(l: T[], k: (x: T) => string) => { const m = new Map<string, T[]>(); for (const x of l) { const c = k(x); const g = m.get(c); if (g) g.push(x); else m.set(c, [x]); } return m; };
 
-export interface CarteraInterna extends Cartera { resultados: Map<string, Resultado>; valores: Array<Valor & Fila>; reglas: ReglasVigentes; contexto: Contexto }
+export interface CarteraInterna extends Cartera { resultados: Map<string, Resultado>; valores: Array<Valor & Fila>; reglas: ReglasVigentes; contexto: Contexto; canceladas: Map<string, string> }
 
 /** Única fuente de los paneles, el libro, las reuniones, los cortes y las exportaciones. */
 export async function cargarCartera(tx: Tx, f: Filtros, usuarioId: string | null): Promise<CarteraInterna> {
@@ -126,10 +126,22 @@ export async function cargarCartera(tx: Tx, f: Filtros, usuarioId: string | null
       comprometido: sumaDe(activas.filter((x) => x.etapa >= 3), (x) => x.r.planAnual), implantado: sumaDe(activas.filter((x) => x.etapa >= 4), (x) => x.r.planAnual), confirmado: total.realAcumulado, confirmado_l5: sumaDe(filas.filter((x) => x.etapa === 5), (x) => x.r.realAcumulado),
     },
     por_etapa: [...grupos].map(([k, l]) => ({ frente_id: k, valores: [0, 1, 2, 3, 4, 5].map((e) => sumaDe(l.filter((x) => x.etapa === e && x.situacion !== 'cancelada'), (x) => x.valor_etapa)) })),
-    matriz, decisiones, resultados, valores: vals, reglas, contexto,
+    matriz, decisiones, resultados, valores: vals, reglas, contexto, canceladas: new Map(inis.filter((i) => i.situacion === 'cancelada').map((i) => [i.id as string, i.cancelada_en as string])),
   };
 }
-export function publica(c: CarteraInterna): Cartera { const { resultados: _r, valores: _v, reglas: _g, contexto: _c, ...x } = c; return x; }
+export function publica(c: CarteraInterna): Cartera { const { resultados: _r, valores: _v, reglas: _g, contexto: _c, canceladas: _d, ...x } = c; return x; }
+
+/** Importes mensuales del alcance consultado, con los mismos filtros que los paneles. Lo usan el libro y las exportaciones. */
+export function detalleValores(c: CarteraInterna, f: Filtros, o: { medida?: string; mes?: number } = {}): Array<Valor & Fila & { aporta: number }> {
+  const porId = new Map(c.filas.map((x) => [x.id, x])); const tipo = (f.tipo as Contexto['tipo']) ?? null;
+  return c.valores.filter((v) => {
+    const i = porId.get(v.iniciativaId); if (!i || (o.mes && v.mes !== o.mes)) return false;
+    if (f.centro?.length && !f.centro.includes((v.centroId ?? i.centro_id) as string)) return false;
+    if (tipo && !admite(v, { ...c.contexto, tipo, centroId: null })) return false;
+    // «Previsión» es el total anual: real validado de meses cerrados y previsión de los abiertos.
+    if (!o.medida) return true; if (o.medida === 'prevision') return v.mes <= c.ultimo_cerrado ? v.medida === 'real' : v.medida === 'prevision'; if (o.medida === 'real') return v.medida === 'real' && v.mes <= c.ultimo_cerrado; return v.medida === o.medida;
+  }).map((v) => ({ ...v, aporta: v.medida === 'prevision' && v.mes >= Math.min(mesDeCorte(c.canceladas.get(v.iniciativaId) ?? null, c.ejercicio), mesDeCorte(v.origenCancelada, c.ejercicio)) ? 0 : aportacion(v) }));
+}
 
 /** Beneficio recurrente mensual de una iniciativa, con signo y reparto aplicados. */
 export function recurrenteMensual(r: Map<string, Resultado>, id: string, valores: Valor[], c: Contexto): Array<number | null> {

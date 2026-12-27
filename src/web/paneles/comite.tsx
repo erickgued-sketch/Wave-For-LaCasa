@@ -20,7 +20,7 @@ export function Cifras({ c }: { c: Cartera }) {
     <Cifra etiqueta="Real validado" href={impactos({ medida: 'real' })} titulo="Ver los importes validados y su evidencia" sub={k.declaradoPendiente ? <>Además, <Importe v={k.declaradoPendiente} simbolo /> sin validar</> : cierre}><Importe v={k.realAcumulado} simbolo /></Cifra>
     <Cifra etiqueta="Captura" clase={`s-${c.financiero.color}`} href={ini('captura')} titulo={c.financiero.causa} sub={<><IconoEstado e={c.financiero.color} /> {SEMAFOROS[c.financiero.color]} · <Importe v={k.desviacionAcumulada} signo simbolo /></>}><span className="num">{porcentaje(k.captura)}</span></Cifra>
     <Cifra etiqueta="Previsión anual" href={impactos({ medida: 'prevision' })} titulo="Ver real cerrado y previsión de los meses abiertos" sub={k.previsionProvisional ? `Provisional: faltan ${k.faltan} datos` : `Real cerrado + previsión abierta`}><Importe v={k.prevision} simbolo /></Cifra>
-    <Cifra etiqueta="Desviación anual" href={ini('desviacion')} titulo="Ver las iniciativas con mayor desviación" sub={c.objetivo.origen === 'plan' ? 'Previsión − plan aprobado' : 'Previsión − objetivo'}><Importe v={c.desviacion_anual} signo simbolo /></Cifra>
+    <Cifra etiqueta="Desviación anual" href={ini('diferencia')} titulo="Ver las iniciativas con mayor desviación anual" sub={c.objetivo.origen === 'plan' ? 'Previsión − plan aprobado' : 'Previsión − objetivo'}><Importe v={c.desviacion_anual} signo simbolo /></Cifra>
     <Cifra etiqueta="Valor en riesgo" href={ini('-riesgo')} titulo="Ver las iniciativas con previsión inferior a su plan" sub="Sin compensar excesos"><Importe v={k.valorEnRiesgo} simbolo /></Cifra>
   </div>;
 }

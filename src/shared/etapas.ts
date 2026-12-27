@@ -150,3 +150,11 @@ export function recomendar(o: { requisitos: Requisito[]; financiero: EstadoSemaf
   if (primero) l.push({ texto: `Para avanzar, empieza por «${primero.titulo}».`, regla: 'Primer requisito sin cumplir de la etapa siguiente.', seccion: primero.seccion });
   return l;
 }
+
+/** Requisitos que la configuración puede desactivar, por etapa. Se obtienen de las propias reglas. */
+export function requisitosConfigurables(reglas: Reglas): Array<{ etapa: Etapa; clave: string; titulo: string }> {
+  const vacia: DatosEtapa = { titulo: '', problema: null, resultadoEsperado: null, alcance: null, indicadorInicial: null, dependencias: null, frenteId: '', responsableId: null, sostenimientoId: null, fechaAnalisis: null, estimacionCts: null, tipoBeneficio: 'recurrente', caso: null, lineas: [], hitos: [], riesgos: 0, indicadores: [], evidencias: [], cierres: [] };
+  const m = new Map<string, { etapa: Etapa; clave: string; titulo: string }>();
+  for (const etapa of [1, 2, 3, 4, 5] as Etapa[]) for (const tipoBeneficio of ['recurrente', 'puntual', 'no_financiero'] as TipoBeneficio[]) for (const q of requisitosDe({ ...vacia, tipoBeneficio }, etapa, reglas)) if (!q.fijo) m.set(q.clave, { etapa, clave: q.clave, titulo: q.titulo });
+  return [...m.values()];
+}

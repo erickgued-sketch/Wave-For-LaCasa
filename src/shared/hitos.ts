@@ -45,3 +45,10 @@ export function efectoRetraso(hitos: HitoFechas[], deps: Dependencia[], hitoId: 
     return antes && despues && antes !== despues ? [{ id: h.id, antes, despues, dias: diasEntre(antes, despues) }] : [];
   });
 }
+
+/** Selecciones de hitos enlazadas desde los paneles. */
+export const CUANDO_HITO = { vencidos: 'Vencidos', criticos: 'Críticos vencidos', proximos: 'Próximos 14 días' } as const;
+export function cumpleCuando(h: { fecha_real: string | null; fecha_prevista: string | null; fecha_comprometida: string | null; critico: boolean }, cuando: string | null | undefined, hoy: string): boolean {
+  if (!cuando || !(cuando in CUANDO_HITO)) return true; const f = h.fecha_prevista ?? h.fecha_comprometida; if (h.fecha_real || !f) return false;
+  return cuando === 'proximos' ? f >= hoy && f <= sumarDias(hoy, 14) : f < hoy && (cuando === 'vencidos' || h.critico);
+}

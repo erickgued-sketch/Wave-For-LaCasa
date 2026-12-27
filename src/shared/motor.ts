@@ -85,7 +85,7 @@ export function admite(v: Pick<Valor, 'concepto' | 'enEbitda' | 'centroId'>, c: 
 }
 
 /** Primer mes del ejercicio sin beneficio futuro a causa de una cancelación (13 si no aplica). */
-function mesDeCorte(cancelada: string | null, ejercicio: number): number {
+export function mesDeCorte(cancelada: string | null, ejercicio: number): number {
   if (!cancelada) return 13;
   const [a, m] = cancelada.split('-').map(Number) as [number, number];
   return a < ejercicio ? 1 : a > ejercicio ? 13 : m + 1;
