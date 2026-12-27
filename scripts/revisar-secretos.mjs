@@ -9,7 +9,7 @@ const git = (...a) => execFileSync('git', a, { encoding: 'utf8', maxBuffer: 1 <<
 const SECRETOS = [
   ['clave privada', /-----BEGIN (?:[A-Z]+ )*PRIVATE KEY-----/], ['clave de AWS', /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/], ['token de GitHub', /\bgh[pousr]_[A-Za-z0-9]{30,}\b|\bgithub_pat_[A-Za-z0-9_]{30,}/],
   ['token de servicio', /\b(?:xox[abprs]-[A-Za-z0-9-]{10,}|sk-[A-Za-z0-9_-]{24,}|sk_live_[A-Za-z0-9]{16,}|AIza[0-9A-Za-z_-]{35})\b/], ['JWT', /\beyJ[A-Za-z0-9_-]{15,}\.eyJ[A-Za-z0-9_-]{15,}\.[A-Za-z0-9_-]{10,}/],
-  ['conexión con contraseña', /\b(?:postgres(?:ql)?|mysql|smtps?|amqps?|rediss?|mongodb(?:\+srv)?):\/\/[^\s:@/'"`${}]+:(?!\$\{|clave@|solo-pruebas@)[^\s@'"`${}]{6,}@/],
+  ['conexión con contraseña', /\b(?:postgres(?:ql)?|mysql|smtps?|amqps?|rediss?|mongodb(?:\+srv)?):\/\/[^\s:@/'"`${}]+:(?!\$\{|clave@|solo-pruebas@)[^\s@/|'"`${}]{6,}@/],
   ['valor de una clave', /\b(?:CLAVE_(?:CIFRADO|FIRMA|PROPIETARIO_BD|SERVIDOR_BD)|COPIAS_CLAVE|S3_CLAVE_SECRETA)=(?!\$|cambiar-|32-bytes|otros-)["']?[A-Za-z0-9+/=_-]{20,}/],
 ];
 const PROHIBIDOS = [/(^|\/)\.env(?!\.example$)(\.|$)/, /\.(pem|key|p12|pfx|dump|gpg|age|xlsx|sqlite|db)$/i, /\.sql\.gz$/i, /^(datos|evidencias|copias|exportaciones|secretos)\//, /^(?!plantillas\/).*\.csv$/i];

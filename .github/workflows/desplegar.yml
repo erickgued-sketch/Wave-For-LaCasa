@@ -1,0 +1,51 @@
+name: Desplegar
+
+# Solo a mano. Cada entorno de GitHub («pruebas» y «produccion») guarda sus propios secretos y,
+# en producción, exige la aprobación de una persona autorizada.
+on:
+  workflow_dispatch:
+    inputs:
+      entorno: { description: Entorno de destino, type: choice, options: [pruebas, produccion], required: true }
+      revision: { description: Revisión completa (40 caracteres) ya comprobada, type: string, required: true }
+
+permissions:
+  contents: read
+  checks: read
+
+concurrency:
+  group: desplegar-${{ inputs.entorno }}
+  cancel-in-progress: false
+
+jobs:
+  desplegar:
+    name: Desplegar en ${{ inputs.entorno }}
+    environment: ${{ inputs.entorno }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Exigir una revisión con todas las comprobaciones superadas
+        env: { GH_TOKEN: "${{ github.token }}", REVISION: "${{ inputs.revision }}" }
+        run: |
+          [[ $REVISION =~ ^[0-9a-f]{40}$ ]] || { echo 'Indica la revisión completa.'; exit 1; }
+          gh api "repos/$GITHUB_REPOSITORY/commits/$REVISION/check-runs?per_page=100" --jq '.check_runs[] | [.name, .conclusion] | @tsv' > resultados
+          for n in 'Tipos, secretos, unidad y compilación' 'Datos, permisos e integración' 'Pruebas de navegador' 'Despliegue, copia, restauración y reversión'; do
+            grep -qF "$n"$'\tsuccess' resultados || { echo "Falta superar: $n"; exit 1; }
+          done
+      - name: Conectar con el servidor y desplegar
+        env:
+          SERVIDOR: ${{ secrets.DESPLIEGUE_SERVIDOR }}
+          USUARIO: ${{ secrets.DESPLIEGUE_USUARIO }}
+          CLAVE: ${{ secrets.DESPLIEGUE_CLAVE_SSH }}
+          HUELLA: ${{ secrets.DESPLIEGUE_KNOWN_HOSTS }}
+          CARPETA: ${{ secrets.DESPLIEGUE_CARPETA }}
+          ENTORNO: ${{ inputs.entorno }}
+          REVISION: ${{ inputs.revision }}
+        run: |
+          for v in SERVIDOR USUARIO CLAVE HUELLA CARPETA; do [[ -n ${!v} ]] || { echo "Falta el secreto DESPLIEGUE de $v en el entorno $ENTORNO."; exit 1; }; done
+          install -m 700 -d ~/.ssh; install -m 600 /dev/null ~/.ssh/despliegue; printf '%s\n' "$CLAVE" > ~/.ssh/despliegue; printf '%s\n' "$HUELLA" > ~/.ssh/known_hosts
+          ssh -i ~/.ssh/despliegue -o StrictHostKeyChecking=yes "$USUARIO@$SERVIDOR" bash -s -- "$(printf %q "$CARPETA")" "$ENTORNO" "$REVISION" <<'REMOTO'
+          set -euo pipefail; cd "$1"; git fetch --quiet origin; git checkout --quiet --detach "$3"; despliegue/desplegar.sh "$2" "$3"
+          REMOTO
+      - name: Retirar la clave
+        if: always()
+        run: rm -f ~/.ssh/despliegue

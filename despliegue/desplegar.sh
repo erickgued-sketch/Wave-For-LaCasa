@@ -71,6 +71,8 @@ echo '5/6 Arranque'
 if arrancar && comprobar; then
   echo "$rev" >"$ESTADO/$proyecto.actual"; [[ -z $actual || $actual == "$rev" ]] || echo "$actual" >"$ESTADO/$proyecto.anterior"
   constancia despliegue correcta "Revisión ${rev:0:12} · $migraciones · Copia previa: $marca"
+  # Solo quedan las imágenes activas y las que permiten revertir, en cualquiera de los entornos de este servidor.
+  docker images --format '{{.Repository}}:{{.Tag}}' | grep -E '^lacasa(-copias)?:[0-9a-f]{40}$' | grep -vFf <(cat "$ESTADO"/*.actual "$ESTADO"/*.anterior 2>/dev/null) | xargs -r docker rmi >/dev/null 2>&1 || true
   echo "6/6 Desplegada y comprobada la revisión $rev en https://$(valor DOMINIO)$(valor PUERTO_EN_URL)"
 else
   con logs --tail 30 aplicacion >&2 || true

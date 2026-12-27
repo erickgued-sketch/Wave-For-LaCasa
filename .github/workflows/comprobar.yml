@@ -1,0 +1,83 @@
+name: Comprobar
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: comprobar-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  codigo:
+    name: Tipos, secretos, unidad y compilación
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run tipos
+      - run: npm run prueba:unidad
+      - run: npm run compilar
+      - run: npm run revisar:secretos -- --historial
+      - run: npm audit --omit=dev --audit-level=high
+
+  integracion:
+    name: Datos, permisos e integración
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services: &base
+      base:
+        image: postgres:16.16-bookworm
+        env: { POSTGRES_PASSWORD: solo-pruebas }
+        ports: ["55432:5432"]
+        options: --health-cmd "pg_isready -U postgres" --health-interval 3s --health-retries 20
+    env: &entorno
+      PRUEBAS_BD_URL: postgres://postgres:solo-pruebas@127.0.0.1:55432/postgres
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run prueba:integracion
+
+  navegador:
+    name: Pruebas de navegador
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services: *base
+    env: *entorno
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run compilar:web
+      - run: npm run prueba:navegador
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with: { name: navegador, path: test-results/navegador, retention-days: 7 }
+
+  operacion:
+    name: Despliegue, copia, restauración y reversión
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: pruebas/despliegue/ensayo.sh
+      - run: cat test-results/ensayo-despliegue.md >> "$GITHUB_STEP_SUMMARY"
+        if: always()
