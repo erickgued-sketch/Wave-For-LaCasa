@@ -12,28 +12,31 @@ import { leerConfig } from '../../src/server/config';
 import type { Servicios } from '../../src/server/contexto';
 import { codigoTotp, pasoTotp } from '../../src/server/seguridad';
 import type { Rol } from '../../src/shared/dominio';
+import { milesACentimos, SERIES } from '../series';
 import { conBase, PREFIJO, URL_ADMIN } from './entorno';
 
 export interface Respuesta<T = any> { estado: number; datos: T; texto: string; cabeceras: Record<string, any> }
 export interface Persona { id: string; correo: string; nombre: string; cookie: string; secreto?: string; clave: string; pedir: <T = any>(m: string, url: string, cuerpo?: unknown, extra?: Record<string, string>) => Promise<Respuesta<T>>; ok: <T = any>(m: string, url: string, cuerpo?: unknown) => Promise<T> }
 export interface Entorno { app: FastifyInstance; s: Servicios; correos: Array<{ para: string; asunto: string; texto: string }>; sql: (q: string, v?: unknown[]) => Promise<any[]>; cerrar: () => Promise<void>; bd: string; reiniciar: () => Promise<void>; anonimo: Persona['pedir'] }
 
-export async function crearEntorno(o: { correo?: boolean } = {}): Promise<Entorno> {
+/** `url` y `web` solo se usan en las pruebas de navegador, que necesitan un servidor que escuche. */
+export async function crearEntorno(o: { correo?: boolean; url?: string; web?: string } = {}): Promise<Entorno> {
+  const url = o.url ?? 'https://lacasa.prueba';
   const bd = `${PREFIJO}${randomUUID().replaceAll('-', '').slice(0, 16)}`; const admin = new pg.Client({ connectionString: URL_ADMIN }); await admin.connect();
   // La copia de una plantilla exige que nadie más la use en ese instante.
   await admin.query(`SELECT pg_advisory_lock(hashtext('lacasa.pruebas.plantilla'))`); await admin.query(`CREATE DATABASE "${bd}" TEMPLATE "${PREFIJO}plantilla"`); await admin.query(`SELECT pg_advisory_unlock(hashtext('lacasa.pruebas.plantilla'))`);
   const carpeta = await mkdtemp(path.join(tmpdir(), 'lacasa-evidencias-')); const correos: Entorno['correos'] = [];
-  const config = leerConfig({ ENTORNO: 'pruebas', URL_PUBLICA: 'https://lacasa.prueba', BD_URL: conBase(bd, 'lacasa_servidor', 'solo-pruebas'), CLAVE_CIFRADO: randomBytes(32).toString('base64'), CLAVE_FIRMA: randomBytes(32).toString('base64'), ALMACEN_RUTA: carpeta, TAREAS: 'no' });
+  const config = leerConfig({ ENTORNO: 'pruebas', URL_PUBLICA: url, BD_URL: conBase(bd, 'lacasa_servidor', 'solo-pruebas'), CLAVE_CIFRADO: randomBytes(32).toString('base64'), CLAVE_FIRMA: randomBytes(32).toString('base64'), ALMACEN_RUTA: carpeta, TAREAS: 'no' });
   const montar = (): Servicios => ({ config, bd: new BaseDatos(config), almacen: crearAlmacen(config), correo: { disponible: o.correo ?? false, enviar: async (para, asunto, texto) => { correos.push({ para, asunto, texto }); } } });
-  const e = { s: montar(), correos, bd } as unknown as Entorno; e.app = crearApp(e.s); await e.app.ready();
+  const e = { s: montar(), correos, bd } as unknown as Entorno; e.app = crearApp(e.s, o.web); await e.app.ready();
   const directo = new pg.Client({ connectionString: conBase(bd) }); await directo.connect(); e.sql = async (q, v) => (await directo.query(q, v as unknown[])).rows;
-  e.reiniciar = async () => { await e.app.close(); await e.s.bd.cerrar(); e.s = montar(); e.app = crearApp(e.s); await e.app.ready(); };
+  e.reiniciar = async () => { await e.app.close(); await e.s.bd.cerrar(); e.s = montar(); e.app = crearApp(e.s, o.web); await e.app.ready(); };
   e.anonimo = (m, url, cuerpo, extra) => pedir(e, null, m, url, cuerpo, extra);
   e.cerrar = async () => { await e.app.close(); await e.s.bd.cerrar(); await directo.end(); await admin.query(`DROP DATABASE IF EXISTS "${bd}" WITH (FORCE)`); await admin.end(); await rm(carpeta, { recursive: true, force: true }); };
   return e;
 }
 async function pedir(e: Entorno, p: Persona | null, m: string, url: string, cuerpo?: unknown, extra: Record<string, string> = {}): Promise<Respuesta> {
-  const r = await e.app.inject({ method: m as 'GET', url: `/api${url}`, headers: { ...(m === 'GET' ? {} : { 'x-lacasa': '1', origin: 'https://lacasa.prueba' }), ...(p ? { cookie: p.cookie } : {}), ...(cuerpo !== undefined && !(cuerpo instanceof Buffer) ? { 'content-type': 'application/json' } : {}), ...extra }, payload: cuerpo === undefined ? undefined : cuerpo instanceof Buffer ? cuerpo : JSON.stringify(cuerpo) });
+  const r = await e.app.inject({ method: m as 'GET', url: `/api${url}`, headers: { ...(m === 'GET' ? {} : { 'x-lacasa': '1', origin: e.s.config.URL_PUBLICA }), ...(p ? { cookie: p.cookie } : {}), ...(cuerpo !== undefined && !(cuerpo instanceof Buffer) ? { 'content-type': 'application/json' } : {}), ...extra }, payload: cuerpo === undefined ? undefined : cuerpo instanceof Buffer ? cuerpo : JSON.stringify(cuerpo) });
   const galleta = r.cookies.find((c) => c.name.includes('lacasa_sesion')); if (p && galleta) p.cookie = `${galleta.name}=${galleta.value}`;
   let datos: any = null; try { datos = r.json(); } catch { /* CSV o archivo */ }
   return { estado: r.statusCode, datos, texto: r.body, cabeceras: r.headers };
@@ -57,8 +60,8 @@ export async function invitar(e: Entorno, admin: Persona, alias: string, asignac
   const { enlace } = await admin.ok('POST', `/usuarios/${id}/invitacion`); const token = enlace?.split('#')[1] ?? e.correos.at(-1)!.texto.match(/#(\S+)/)![1]; return aceptar(e, id, correo, `Persona ${alias}`, token);
 }
 export interface Escenario { e: Entorno; admin: Persona; direccion: Persona; transformacion: Persona; finanzas: Persona; lider: Persona; lider2: Persona; responsable: Persona; consulta: Persona; programa: string; frente: string; frente2: string; anio: number }
-export async function crearEscenario(): Promise<Escenario> {
-  const e = await crearEntorno(); const admin = await primerAdministrador(e); const anio = Number((await e.sql('SELECT extract(year FROM app.hoy())::int AS a'))[0].a) - 1;
+export async function crearEscenario(o: Parameters<typeof crearEntorno>[0] = {}): Promise<Escenario> {
+  const e = await crearEntorno(o); const admin = await primerAdministrador(e); const anio = Number((await e.sql('SELECT extract(year FROM app.hoy())::int AS a'))[0].a) - 1;
   await admin.ok('PUT', '/organizacion', { nombre: 'Organización de prueba', ejercicio: anio, fecha_inicio: `${anio}-01-01`, dia_cierre: 10 });
   const programa = (await admin.ok('POST', '/programas', { codigo: 'PRG-T', nombre: 'Programa de prueba' })).id; await admin.ok('POST', '/frentes', { programa_id: programa, nombres: ['Frente uno', 'Frente dos'] });
   const frentes = (await admin.ok('GET', '/yo')).frentes as Array<{ id: string; nombre: string }>; const frente = frentes.find((f) => f.nombre === 'Frente uno')!.id; const frente2 = frentes.find((f) => f.nombre === 'Frente dos')!.id;
@@ -117,4 +120,14 @@ export async function cerrarMes(x: Escenario, mes: number) {
   const c = await x.finanzas.ok('GET', `/cierre?ejercicio=${x.anio}&mes=${mes}`);
   for (const g of c.grupos) if (g.validado_cts && !g.conciliacion) await x.finanzas.ok('POST', '/cierre/conciliaciones', { ejercicio: x.anio, mes, sociedad_id: g.sociedad_id, centro_coste_id: g.centro_coste_id, cuenta_id: g.cuenta_id, concepto: g.concepto, importe_fuente_cts: g.validado_cts, referencia: `Mayor ${mes}` });
   await x.finanzas.ok('POST', '/cierre/cerrar', { ejercicio: x.anio, mes });
+}
+const aCentimos = (l: ReadonlyArray<number | null>) => l.map((v) => (v === null ? null : milesACentimos(v)));
+/** Dos iniciativas con las series de referencia: objetivos, plan, previsión y reales declarados. La primera queda en L4. */
+export async function montarSeries(x: Escenario) {
+  const a = await hastaL3(x, { titulo: 'Serie A de prueba' }, aCentimos(SERIES.A.plan), 4); const b = await hastaL3(x, { titulo: 'Serie B de prueba' }, aCentimos(SERIES.B.plan));
+  for (const [i, serie] of [[a, SERIES.A], [b, SERIES.B]] as const) {
+    await x.transformacion.ok('POST', '/objetivos', { ejercicio: x.anio, ambito: 'iniciativa', iniciativa_id: i.id, importe_cts: aCentimos(serie.plan).reduce<number>((s, v) => s + v!, 0), version_base: 0, vigente_desde: `${x.anio}-01-01`, motivo: 'Objetivo igual al plan' });
+    await guardarPlan(x, i, aCentimos(serie.prevision), x.anio, 'prevision'); await guardarPlan(x, i, aCentimos(serie.real), x.anio, 'real');
+  }
+  await completarHitos(x, a.id, a.hitos, a.codigo); await avanzar(x, a.codigo, [[x.lider, 'lider_frente'], [x.transformacion, 'transformacion']]); return { a, b };
 }

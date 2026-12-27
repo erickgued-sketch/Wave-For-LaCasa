@@ -905,7 +905,9 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = app, pg_temp AS $$
          AND b.centro_id IS NOT DISTINCT FROM a.centro_id AND b.cuenta_id IS NOT DISTINCT FROM a.cuenta_id
     JOIN iniciativas o ON o.id = b.iniciativa_id AND o.archivada_en IS NULL AND o.situacion <> 'cancelada'
          AND o.marca_id IS NOT DISTINCT FROM i.marca_id AND o.canal_id IS NOT DISTINCT FROM i.canal_id
+   -- Sin ninguna dimensión informada no hay base para sospechar que se trate del mismo beneficio.
    WHERE a.iniciativa_id = p_iniciativa AND a.activa AND p_iniciativa IN (SELECT iniciativas_visibles())
+     AND coalesce(a.centro_id, a.cuenta_id, i.marca_id, i.canal_id) IS NOT NULL
 $$;
 
 -- ----------------------------------------------- Seguimiento, reuniones, cortes

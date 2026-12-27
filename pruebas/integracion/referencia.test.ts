@@ -1,19 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { milesACentimos, SERIES } from '../series';
-import { avanzar, cerrarMes, completarHitos, crearEscenario, ficha, guardarPlan, hastaL3, subir, validarReales, type Escenario } from './ayuda';
+import { cerrarMes, crearEscenario, ficha, montarSeries, subir, validarReales, type Escenario } from './ayuda';
 
 let x: Escenario; let a: { id: string; codigo: string; linea: string | null; hitos: string[] }; let b: typeof a;
-const cts = (l: ReadonlyArray<number | null>) => l.map((v) => (v === null ? null : milesACentimos(v)));
 const miles = (n: number) => n * 100_000;
-beforeAll(async () => {
-  x = await crearEscenario();
-  a = await hastaL3(x, { titulo: 'Serie A de prueba' }, cts(SERIES.A.plan), 4); b = await hastaL3(x, { titulo: 'Serie B de prueba' }, cts(SERIES.B.plan));
-  for (const [i, serie] of [[a, SERIES.A], [b, SERIES.B]] as const) {
-    await x.transformacion.ok('POST', '/objetivos', { ejercicio: x.anio, ambito: 'iniciativa', iniciativa_id: i.id, importe_cts: cts(serie.plan).reduce<number>((s, v) => s + v!, 0), version_base: 0, vigente_desde: `${x.anio}-01-01`, motivo: 'Objetivo igual al plan' });
-    await guardarPlan(x, i, cts(serie.prevision), x.anio, 'prevision'); await guardarPlan(x, i, cts(serie.real), x.anio, 'real');
-  }
-  await completarHitos(x, a.id, a.hitos, a.codigo); await avanzar(x, a.codigo, [[x.lider, 'lider_frente'], [x.transformacion, 'transformacion']]);
-});
+beforeAll(async () => { x = await crearEscenario(); ({ a, b } = await montarSeries(x)); });
 afterAll(async () => { await x?.e.cerrar(); });
 
 describe('Casos de referencia en el entorno efímero', () => {
