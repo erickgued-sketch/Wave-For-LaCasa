@@ -91,5 +91,5 @@ jobs:
       - uses: actions/checkout@v5
         with: { fetch-depth: 0 }
       - run: go install github.com/letsencrypt/pebble/v2/cmd/pebble@v2.10.3 github.com/letsencrypt/pebble/v2/cmd/pebble-challtestsrv@v2.10.3
-      - run: pruebas/despliegue/ensayo-nube.sh abierta
-      - run: pruebas/despliegue/ensayo-nube.sh restringida
+      - run: sudo PEBBLE="$(go env GOPATH)/bin" PATH="$PATH" pruebas/despliegue/ensayo-nube.sh abierta
+      - run: sudo PEBBLE="$(go env GOPATH)/bin" PATH="$PATH" pruebas/despliegue/ensayo-nube.sh restringida

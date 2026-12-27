@@ -2,10 +2,11 @@
 # Ensayo del instalador en la nube en un Ubuntu recién creado: responde a las preguntas como una persona, con un correo cifrado
 # que exige contraseña y un certificado emitido por Pebble, el servidor de pruebas de Let's Encrypt.
 #   pruebas/despliegue/ensayo-nube.sh [abierta|restringida]     desde cualquier lugar y con correo, o por IP y sin correo
-# Usa los puertos 80, 443, 465, 8053 y 14000 de este equipo mientras dura.
+# Usa los puertos 80, 443, 465, 8053 y 14000 de este equipo mientras dura, y necesita permisos de administrador.
 set -Eeuo pipefail
 modo=${1:-abierta}; [[ $modo =~ ^(abierta|restringida)$ ]] || { sed -n '4p' "$0"; exit 1; }
 raiz=$(cd "$(dirname "$0")/../.." && pwd); T=$(mktemp -d); id=$(openssl rand -hex 3); PEBBLE=${PEBBLE:-$(go env GOPATH)/bin}; rev=$(git -C "$raiz" rev-parse HEAD)
+[[ $(id -u) == 0 ]] || { echo 'Ejecuta este ensayo como administrador.'; exit 1; }
 [[ ${ENTORNO:-} != produccion ]] || { echo 'Ensayo cancelado: ENTORNO=produccion.'; exit 1; }
 [[ -z $(docker ps -aq --filter label=com.docker.compose.project=lacasa-produccion; docker volume ls -q --filter label=com.docker.compose.project=lacasa-produccion) ]] || { echo 'Ensayo cancelado: en este equipo ya hay una instalación de producción.'; exit 1; }
 limpiar() { local r=$?; set +e; for f in "$T"/*.pid; do kill "$(cat "$f")" 2>/dev/null; done; docker rm -f "ubuntu-$id" >/dev/null 2>&1
