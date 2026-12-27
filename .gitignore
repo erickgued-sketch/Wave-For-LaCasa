@@ -13,13 +13,13 @@ test-results/
 *.pem
 *.key
 *.p12
-secretos/
+/secretos/
 
 # Datos operativos, evidencias, copias y exportaciones
-datos/
-evidencias/
-copias/
-exportaciones/
+/datos/
+/evidencias/
+/copias/
+/exportaciones/
 *.dump
 *.sql.gz
 *.tar.gz

@@ -24,7 +24,7 @@ export function crearApp(s: Servicios, web?: string): FastifyInstance {
       // Sin cuerpos, cookies, consultas ni direcciones de red en los registros.
       serializers: { req: (r) => ({ metodo: r.method, ruta: r.url?.split('?')[0] }), res: (r) => ({ estado: r.statusCode }), err: (e) => ({ type: 'Error', message: e.name, stack: '', codigo: (e as { code?: string }).code }) },
     },
-    trustProxy: s.config.PROXIES_DE_CONFIANZA || false, bodyLimit: 5 * 1024 * 1024,
+    trustProxy: s.config.PROXIES_DE_CONFIANZA ? ((_d: string, salto: number) => salto < s.config.PROXIES_DE_CONFIANZA) : false, bodyLimit: 5 * 1024 * 1024,
   });
   const origen = new URL(s.config.URL_PUBLICA).origin; const https = origen.startsWith('https:');
   app.register(cookie); app.register(multipart, { limits: { fileSize: TAMANO_MAXIMO, files: 1, fields: 10 } });
@@ -73,7 +73,7 @@ export function crearApp(s: Servicios, web?: string): FastifyInstance {
     for (const f of [rutasAdministracion, rutasPaneles, rutasIniciativas, rutasSeguimiento, rutasEvidencias, rutasCierre, rutasReuniones, rutasDatos]) f(ruta, s, app);
     app.all('/api/*', async () => { throw new ErrorApp(404, 'La dirección no existe.'); });
     if (web && existsSync(path.join(web, 'index.html'))) {
-      app.register(estaticos, { root: web, wildcard: false, setHeaders: (r, f) => { r.setHeader('cache-control', f.includes(`${path.sep}assets${path.sep}`) ? 'public, max-age=31536000, immutable' : 'no-cache'); } });
+      app.register(estaticos, { root: web, wildcard: false, setHeaders: (r, f) => { r.header('cache-control', f.includes(`${path.sep}assets${path.sep}`) ? 'public, max-age=31536000, immutable' : 'no-cache'); } });
       app.setNotFoundHandler((req, res) => (req.method === 'GET' && !path.extname(req.url.split('?')[0]!) ? res.header('cache-control', 'no-cache').sendFile('index.html') : res.status(404).send({ error: 'No encontrado' })));
     }
   });

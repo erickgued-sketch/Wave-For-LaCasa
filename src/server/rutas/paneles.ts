@@ -1,8 +1,10 @@
 import { z } from 'zod';
-import { leerFiltros, FILTROS_LISTA } from '../../shared/cartera';
+import { leerFiltros } from '../../shared/cartera';
 import { sumarDias } from '../../shared/dominio';
 import type { Ruta, Servicios } from '../contexto';
 import { cargarCartera, leerReglas, publica } from '../cartera';
+
+interface Cambio { codigo: string; titulo: string; cambio: string; antes: string | number | null; despues: string | number | null; importe: number | null }
 
 export function rutasPaneles(ruta: Ruta, s: Servicios) {
   ruta('GET', '/yo', {}, async ({ tx, sesion, usuario }) => {
@@ -33,10 +35,10 @@ export function rutasPaneles(ruta: Ruta, s: Servicios) {
         WHERE c.tipo = 'semanal' AND c.ejercicio = $1 AND d.situacion <> 'cancelada' AND d.iniciativa_id = ANY ($2) GROUP BY 1, 2 ORDER BY 1, 2`, [c.ejercicio, ids]);
     const corte = await tx.uno(`SELECT c.id, c.fecha, c.tipo, c.creado_en FROM cortes c WHERE c.tipo = 'reunion' ORDER BY c.creado_en DESC LIMIT 1`) ?? await tx.uno(`SELECT c.id, c.fecha, c.tipo, c.creado_en FROM cortes c WHERE c.ejercicio = $1 ORDER BY c.creado_en DESC LIMIT 1`, [c.ejercicio]);
     const antes = corte ? new Map((await tx.q('SELECT * FROM cortes_detalle WHERE corte_id = $1 AND iniciativa_id = ANY ($2)', [corte.id, ids])).map((d) => [d.iniciativa_id as string, d])) : new Map();
-    const cambios = corte ? c.filas.flatMap((x) => {
+    const cambios = corte ? c.filas.flatMap((x): Cambio[] => {
       const a = antes.get(x.id);
       if (!a) return [{ codigo: x.codigo, titulo: x.titulo, cambio: 'Nueva en la cartera', antes: null, despues: `L${x.etapa}`, importe: null }];
-      const l = [];
+      const l: Cambio[] = [];
       if (a.etapa !== x.etapa) l.push({ codigo: x.codigo, titulo: x.titulo, cambio: 'Etapa', antes: `L${a.etapa}`, despues: `L${x.etapa}`, importe: null });
       if (a.situacion !== x.situacion) l.push({ codigo: x.codigo, titulo: x.titulo, cambio: 'Situación', antes: a.situacion, despues: x.situacion, importe: null });
       if (a.prevision_cts !== x.r.prevision && x.r.prevision !== null) l.push({ codigo: x.codigo, titulo: x.titulo, cambio: 'Previsión', antes: a.prevision_cts, despues: x.r.prevision, importe: x.r.prevision - (a.prevision_cts ?? 0) });
@@ -109,5 +111,4 @@ export function rutasPaneles(ruta: Ruta, s: Servicios) {
   });
   ruta('GET', '/avisos', {}, async ({ tx, usuario }) => tx.q('SELECT * FROM avisos WHERE usuario_id = $1 ORDER BY creado_en DESC LIMIT 100', [usuario]));
   ruta('POST', '/avisos/leer', { cuerpo: z.object({ ids: z.array(z.uuid()).max(200).optional() }) }, async ({ tx, usuario, cuerpo: b }) => { await tx.q('UPDATE avisos SET leido_en = now() WHERE usuario_id = $1 AND leido_en IS NULL AND ($2::uuid[] IS NULL OR id = ANY ($2))', [usuario, b.ids ?? null]); });
-  void FILTROS_LISTA;
 }

@@ -8,7 +8,7 @@ export async function datosEtapa(tx: Tx, i: Fila): Promise<DatosEtapa> {
   const cerrados = await tx.q(`SELECT ejercicio, mes FROM periodos WHERE estado = 'cerrado' ORDER BY ejercicio DESC, mes DESC LIMIT 12`);
   const actual = (await tx.uno('SELECT coalesce((SELECT ejercicio FROM organizacion), extract(year FROM hoy())::int) AS e'))!.e as number;
   const ejercicios = [...new Set<number>([actual, ...cerrados.map((c) => c.ejercicio as number)])];
-  const atribuidos = (await Promise.all(ejercicios.map(async (e) => (await leerValores(tx, e)).filter((v) => v.iniciativaId === i.id).map((v) => ({ ...v, ejercicio: e }))))).flat();
+  const atribuidos = (await Promise.all(ejercicios.map(async (e) => (await leerValores(tx, e)).filter((v) => v.iniciativaId === i.id).map((v) => ({ ...v, clave: v.clave as string | null, ejercicio: e }))))).flat();
   const propias = await tx.q('SELECT * FROM lineas_impacto WHERE iniciativa_id = $1 AND activa', [i.id]);
   const planes = await tx.q(`SELECT linea_id, ejercicio, mes FROM (SELECT DISTINCT ON (linea_id, ejercicio, mes) linea_id, ejercicio, mes, importe_cts FROM valores_impacto WHERE iniciativa_id = $1 AND escenario = 'plan' ORDER BY linea_id, ejercicio, mes, version DESC) x WHERE importe_cts IS NOT NULL`, [i.id]);
   const lineas: DatosEtapa['lineas'] = propias.map((l) => {
@@ -51,7 +51,7 @@ export async function requisitos(tx: Tx, i: Fila, reglas: ReglasVigentes, destin
 
 export interface Aprobadores { rol: string; personas: string[] }
 /** Personas que pueden firmar cada rol, sin contar a quien solicita ni a la persona responsable. */
-export async function aprobadores(tx: Tx, i: Pick<Fila, 'programa_id' | 'frente_id' | 'responsable_id'>, firmas: string[], solicitante: string | null): Promise<Aprobadores[]> {
+export async function aprobadores(tx: Tx, i: Fila, firmas: string[], solicitante: string | null): Promise<Aprobadores[]> {
   const l: Aprobadores[] = [];
   for (const rol of firmas) l.push({ rol, personas: (await tx.q('SELECT p AS id FROM personas_con_rol($1, $2, $3) p', [rol, i.programa_id, i.frente_id])).map((x) => x.id as string).filter((p) => p !== solicitante && p !== i.responsable_id) });
   return l;

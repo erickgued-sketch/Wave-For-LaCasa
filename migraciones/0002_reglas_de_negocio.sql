@@ -203,7 +203,9 @@ BEGIN
     RAISE EXCEPTION 'El frente no pertenece al programa indicado.' USING ERRCODE = 'LC422';
   END IF;
   IF TG_OP = 'INSERT' THEN
-    NEW.codigo := 'LAC-' || lpad(nextval('secuencia_iniciativa')::text, 4, '0');
+    -- La vista previa de una importación se deshace siempre: no consume identificadores.
+    NEW.codigo := CASE WHEN current_setting('app.simulacion', true) = 'si' THEN 'VISTA-' || NEW.id
+                       ELSE 'LAC-' || lpad(nextval('secuencia_iniciativa')::text, 4, '0') END;
     NEW.etapa := 0; NEW.situacion := 'activa'; NEW.version := 1; NEW.version_contenido := 1;
     NEW.archivada_en := NULL; NEW.cancelada_en := NULL; NEW.creado_en := now(); NEW.actualizado_en := now();
     RETURN NEW;
@@ -279,6 +281,12 @@ END $$;
 CREATE TRIGGER b_frente BEFORE UPDATE ON app.frentes FOR EACH ROW EXECUTE FUNCTION app.frente_antes();
 
 -- --------------------------------------------- Usuarios, roles y suplencias
+-- Evita la recursión entre las políticas de repartos y de su detalle.
+CREATE FUNCTION app.reparto_me_incluye(p_reparto uuid) RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = app, pg_temp AS $$
+  SELECT EXISTS (SELECT 1 FROM repartos_detalle d WHERE d.reparto_id = p_reparto AND d.iniciativa_id IN (SELECT iniciativas_visibles()))
+$$;
+
 CREATE FUNCTION app.exigir_administrador() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = app, pg_temp AS $$
 BEGIN
@@ -314,6 +322,56 @@ BEGIN
   RETURN NEW;
 END $$;
 CREATE TRIGGER b_suplencia BEFORE INSERT ON app.suplencias FOR EACH ROW EXECUTE FUNCTION app.suplencia_antes();
+
+-- Una baja corta el acceso en la misma transacción.
+CREATE FUNCTION app.usuario_despues() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = app, pg_temp AS $$
+BEGIN
+  UPDATE sesiones SET revocada_en = now() WHERE usuario_id = NEW.id AND revocada_en IS NULL;
+  UPDATE invitaciones SET anulada_en = now() WHERE usuario_id = NEW.id AND usada_en IS NULL AND anulada_en IS NULL;
+  UPDATE suplencias SET revocada_en = now() WHERE NEW.id IN (titular_id, suplente_id) AND revocada_en IS NULL AND hasta >= hoy() AND NEW.estado = 'desactivado';
+  RETURN NULL;
+END $$;
+CREATE TRIGGER e_usuario AFTER UPDATE ON app.usuarios FOR EACH ROW
+  WHEN (NEW.estado IS DISTINCT FROM OLD.estado AND NEW.estado <> 'activo' OR NEW.correo IS DISTINCT FROM OLD.correo) EXECUTE FUNCTION app.usuario_despues();
+
+CREATE FUNCTION app.revocar_accesos(p_usuario uuid) RETURNS integer
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = app, pg_temp AS $$
+DECLARE n integer;
+BEGIN
+  IF NOT es_admin() THEN RAISE EXCEPTION 'Sin permiso.' USING ERRCODE = 'LC403'; END IF;
+  UPDATE sesiones SET revocada_en = now() WHERE usuario_id = p_usuario AND revocada_en IS NULL AND caduca_en > now();
+  GET DIAGNOSTICS n = ROW_COUNT;
+  INSERT INTO auditoria (usuario_id, entidad, entidad_id, accion, motivo) VALUES (usuario_actual(), 'accesos', p_usuario::text, 'sesiones revocadas', motivo_actual());
+  RETURN n;
+END $$;
+
+-- Retirar el segundo factor deja rastro y avisa a Administración y Finanzas.
+CREATE FUNCTION app.reiniciar_segundo_factor(p_usuario uuid) RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = app, pg_temp AS $$
+DECLARE v_nombre text; d record;
+BEGIN
+  IF NOT es_admin() THEN RAISE EXCEPTION 'Sin permiso.' USING ERRCODE = 'LC403'; END IF;
+  IF p_usuario = usuario_actual() THEN RAISE EXCEPTION 'Tu segundo factor debe reiniciarlo otra persona administradora.' USING ERRCODE = 'LC403'; END IF;
+  IF length(coalesce(motivo_actual(), '')) < 5 THEN RAISE EXCEPTION 'Explica el motivo.' USING ERRCODE = 'LC422'; END IF;
+  SELECT nombre INTO v_nombre FROM usuarios WHERE id = p_usuario;
+  UPDATE credenciales SET mfa_activo = false, mfa_secreto = NULL, mfa_ultimo_paso = 0, codigos_recuperacion = '{}', actualizado_en = now() WHERE usuario_id = p_usuario;
+  UPDATE sesiones SET revocada_en = now() WHERE usuario_id = p_usuario AND revocada_en IS NULL;
+  INSERT INTO auditoria (usuario_id, entidad, entidad_id, accion, motivo) VALUES (usuario_actual(), 'accesos', p_usuario::text, 'segundo factor reiniciado', motivo_actual());
+  FOR d IN SELECT DISTINCT a.usuario_id FROM asignaciones a JOIN usuarios u ON u.id = a.usuario_id AND u.estado = 'activo'
+            WHERE a.rol IN ('administrador','finanzas') AND a.usuario_id <> usuario_actual() LOOP
+    PERFORM avisar(d.usuario_id, 'seguridad', 'Segundo factor reiniciado: ' || v_nombre, 'Si no esperabas este cambio, avisa a Administración.', '/administracion/equipo', 'mfa-' || p_usuario || '-' || extract(epoch FROM now()));
+  END LOOP;
+END $$;
+
+-- Estado de acceso de cada persona, sin exponer credenciales.
+CREATE FUNCTION app.estado_accesos() RETURNS TABLE (usuario_id uuid, mfa boolean, ultimo_acceso timestamptz, sesiones integer, invitacion_caduca timestamptz)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = app, pg_temp AS $$
+  SELECT u.id, coalesce(c.mfa_activo, false), (SELECT max(ultima_en) FROM sesiones s WHERE s.usuario_id = u.id),
+         (SELECT count(*)::int FROM sesiones s WHERE s.usuario_id = u.id AND s.revocada_en IS NULL AND s.caduca_en > now()),
+         (SELECT max(caduca_en) FROM invitaciones i WHERE i.usuario_id = u.id AND i.usada_en IS NULL AND i.anulada_en IS NULL)
+    FROM usuarios u LEFT JOIN credenciales c ON c.usuario_id = u.id WHERE es_admin()
+$$;
 
 -- --------------------------------------------------------- Líneas y valores
 CREATE FUNCTION app.linea_antes() RETURNS trigger

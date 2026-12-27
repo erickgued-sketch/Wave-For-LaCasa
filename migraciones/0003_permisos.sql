@@ -102,7 +102,7 @@ GRANT INSERT ON app.iniciativas TO lacasa_app;
 GRANT UPDATE (titulo, problema, propuesta, alcance, exclusiones, resultado_esperado, apoyo_requerido, indicador_inicial, dependencias, programa_id, frente_id, pais_id, centro_id,
   marca_id, canal_id, etiquetas, tipo_beneficio, patrocinador_id, responsable_id, suplente_id, sostenimiento_id, fecha_analisis, fecha_inicio, fecha_fin,
   estimacion_cts, version, referencia_externa) ON app.iniciativas TO lacasa_app;
-GRANT USAGE ON SEQUENCE app.secuencia_iniciativa TO lacasa_app;
+GRANT USAGE, SELECT ON SEQUENCE app.secuencia_iniciativa TO lacasa_app;
 CREATE POLICY lectura ON app.iniciativas FOR SELECT TO lacasa_app
   USING (app.ve_iniciativa(id, programa_id, frente_id, ARRAY[responsable_id, suplente_id, proponente_id, patrocinador_id, sostenimiento_id]));
 CREATE POLICY alta ON app.iniciativas FOR INSERT TO lacasa_app
@@ -151,7 +151,7 @@ CREATE POLICY alta ON app.evidencias FOR INSERT TO lacasa_app
 GRANT INSERT (linea_id, iniciativa_id, desde_ejercicio, desde_mes, motivo, propuesto_por) ON app.repartos TO lacasa_app;
 GRANT INSERT ON app.repartos_detalle TO lacasa_app;
 CREATE POLICY lectura ON app.repartos FOR SELECT TO lacasa_app
-  USING (iniciativa_id IN (SELECT app.iniciativas_visibles()) OR id IN (SELECT d.reparto_id FROM app.repartos_detalle d));
+  USING (iniciativa_id IN (SELECT app.iniciativas_visibles()) OR app.reparto_me_incluye(id));
 CREATE POLICY alta ON app.repartos FOR INSERT TO lacasa_app
   WITH CHECK (propuesto_por = app.usuario_actual() AND (iniciativa_id IN (SELECT app.iniciativas_editables()) OR iniciativa_id IN (SELECT app.iniciativas_de_finanzas())));
 CREATE POLICY alta ON app.repartos_detalle FOR INSERT TO lacasa_app
