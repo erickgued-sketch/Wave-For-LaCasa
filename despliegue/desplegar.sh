@@ -26,12 +26,13 @@ constancia() { # tipo estado detalle
 }
 arrancar() { con up -d --wait --wait-timeout 180 --remove-orphans; }
 # La versión se comprueba por dentro y a través de HTTPS, como la verá una persona.
+causa=
 comprobar() {
   [[ $(con exec -T aplicacion printenv REVISION) == "$rev" ]] || return 1
   local puerto; puerto=$(valor PUERTO_HTTPS); local d; d=$(valor DOMINIO); local r c
   # Un certificado público puede tardar en emitirse la primera vez (error 35: todavía no hay certificado).
   for _ in $(seq 1 "${ESPERA_CERTIFICADO:-90}"); do c=0; curl -ks --max-time 5 -o /dev/null --resolve "$d:${puerto:-443}:127.0.0.1" "https://$d:${puerto:-443}/salud" || c=$?; [[ $c == 35 ]] || break; sleep 2; done
-  [[ $c != 35 ]] || { echo "No se ha podido obtener el certificado de $d. Comprueba que ese nombre apunta a este servidor y que el cortafuegos del proveedor permite los puertos 80 y 443. Si usas la dirección gratuita y todo es correcto, puede haber agotado su cupo de certificados: usa un dominio propio." >&2; con logs --tail 15 proxy >&2; return 1; }
+  [[ $c != 35 ]] || { con logs --no-log-prefix --tail 200 proxy 2>/dev/null | grep -o '"error":"[^"]*"' | tail -n 3 >&2 || true; causa="No se ha podido obtener el certificado de $d. Comprueba que ese nombre apunta a este servidor y que el cortafuegos del proveedor permite los puertos 80 y 443. Si usas la dirección gratuita y todo es correcto, puede haber agotado su cupo de certificados: usa un dominio propio."; return 1; }
   r=$(curl -ksS --max-time 15 --resolve "$d:${puerto:-443}:127.0.0.1" "https://$d:${puerto:-443}/salud/dependencias") && [[ $r == '{"estado":"correcta"}' ]] || return 1
   [[ $(curl -ksS --max-time 15 -o /dev/null -w '%{http_code}' --resolve "$d:${puerto:-443}:127.0.0.1" "https://$d:${puerto:-443}/api/cartera") == 401 ]]
 }
@@ -85,10 +86,10 @@ if arrancar && comprobar; then
   docker images --format '{{.Repository}}:{{.Tag}}' | grep -E '^lacasa(-copias)?:[0-9a-f]{40}$' | grep -vFf <(cat "$ESTADO"/*.actual "$ESTADO"/*.anterior 2>/dev/null) | xargs -r docker rmi >/dev/null 2>&1 || true
   echo "6/6 Desplegada y comprobada la revisión $rev en https://$(valor DOMINIO)$(valor PUERTO_EN_URL)"
 else
-  con logs --tail 30 aplicacion >&2 || true
+  [[ -n $causa ]] || con logs --tail 30 aplicacion >&2 || true
   if [[ -n $actual && $actual != "$rev" ]]; then
     fallida=$rev; rev=$actual; arrancar && comprobar || fallo "Tampoco responde la versión anterior. Restaura la copia $marca: docs/RECUPERACION.md"
     constancia despliegue fallida "Revisión ${fallida:0:12} no superó la comprobación. Activa de nuevo ${actual:0:12}. Copia previa: $marca"; fallo "La revisión nueva no superó la comprobación. Vuelve a estar activa $actual."
   fi
-  constancia despliegue fallida "Revisión ${rev:0:12} no superó la comprobación"; fallo 'La instalación no superó la comprobación.'
+  constancia despliegue fallida "Revisión ${rev:0:12} no superó la comprobación"; fallo "La instalación no superó la comprobación. $causa"
 fi
