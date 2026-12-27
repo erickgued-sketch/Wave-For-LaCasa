@@ -121,6 +121,8 @@ services:
       SMTP_REMITENTE: ${SMTP_REMITENTE:-}
       ALERTAS_CORREO: ${ALERTAS_CORREO:-}
       ALERTAS_URL: ${ALERTAS_URL:-}
+      VIGILANCIA_SEGUNDOS: ${VIGILANCIA_SEGUNDOS:-60}
+      VIGILANCIA_FALLOS: ${VIGILANCIA_FALLOS:-3}
     networks: [interna, salida]
     depends_on: { aplicacion: { condition: service_healthy } }
     healthcheck: { disable: true }

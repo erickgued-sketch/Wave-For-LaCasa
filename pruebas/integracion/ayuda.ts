@@ -41,7 +41,7 @@ async function pedir(e: Entorno, p: Persona | null, m: string, url: string, cuer
   let datos: any = null; try { datos = r.json(); } catch { /* CSV o archivo */ }
   return { estado: r.statusCode, datos, texto: r.body, cabeceras: r.headers };
 }
-function persona(e: Entorno, d: { id: string; correo: string; nombre: string; clave: string }): Persona {
+export function persona(e: Entorno, d: { id: string; correo: string; nombre: string; clave: string }): Persona {
   const p = { ...d, cookie: '' } as Persona; p.pedir = (m, u, c, x) => pedir(e, p, m, u, c, x);
   p.ok = async (m, u, c) => { const r = await p.pedir(m, u, c); if (r.estado !== 200) throw new Error(`${p.nombre}: ${m} ${u} → ${r.estado} ${r.texto.slice(0, 600)}`); return r.datos; }; return p;
 }
@@ -61,7 +61,10 @@ export async function invitar(e: Entorno, admin: Persona, alias: string, asignac
 }
 export interface Escenario { e: Entorno; admin: Persona; direccion: Persona; transformacion: Persona; finanzas: Persona; lider: Persona; lider2: Persona; responsable: Persona; consulta: Persona; programa: string; frente: string; frente2: string; anio: number }
 export async function crearEscenario(o: Parameters<typeof crearEntorno>[0] = {}): Promise<Escenario> {
-  const e = await crearEntorno(o); const admin = await primerAdministrador(e); const anio = Number((await e.sql('SELECT extract(year FROM app.hoy())::int AS a'))[0].a) - 1;
+  const e = await crearEntorno(o); return montarEscenario(e, await primerAdministrador(e));
+}
+export async function montarEscenario(e: Entorno, admin: Persona): Promise<Escenario> {
+  const anio = Number((await admin.ok('GET', '/yo')).hoy.slice(0, 4)) - 1;
   await admin.ok('PUT', '/organizacion', { nombre: 'Organización de prueba', ejercicio: anio, fecha_inicio: `${anio}-01-01`, dia_cierre: 10 });
   const programa = (await admin.ok('POST', '/programas', { codigo: 'PRG-T', nombre: 'Programa de prueba' })).id; await admin.ok('POST', '/frentes', { programa_id: programa, nombres: ['Frente uno', 'Frente dos'] });
   const frentes = (await admin.ok('GET', '/yo')).frentes as Array<{ id: string; nombre: string }>; const frente = frentes.find((f) => f.nombre === 'Frente uno')!.id; const frente2 = frentes.find((f) => f.nombre === 'Frente dos')!.id;
