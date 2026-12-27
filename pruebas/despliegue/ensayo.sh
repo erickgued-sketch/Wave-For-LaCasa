@@ -7,9 +7,9 @@ raiz=$(cd "$(dirname "$0")/../.." && pwd); resultados=$(realpath -m "${1:-$raiz/
 [[ ${ENTORNO:-} != produccion ]] || { echo 'Ensayo cancelado: ENTORNO=produccion.'; exit 1; }
 id=$(openssl rand -hex 3); T=$(mktemp -d); A=lacasa-ensayo-$id-a; B=lacasa-ensayo-$id-b; mkdir -p "$(dirname "$resultados")"
 orden() { IMAGEN=x IMAGEN_COPIAS=x docker compose --env-file .env.pruebas "$@"; }
-limpiar() { local r=$?; set +e; docker rm -f "receptor-$id" >/dev/null 2>&1; for d in a b; do [[ -d $T/$d ]] && (cd "$T/$d" && IMAGEN=x IMAGEN_COPIAS=x docker compose --env-file .env.pruebas --profile operacion down -v -t 2 >/dev/null 2>&1); done
+limpiar() { local r=${resultado:-1}; set +e; docker rm -f "receptor-$id" >/dev/null 2>&1; for d in a b; do [[ -d $T/$d ]] && (cd "$T/$d" && IMAGEN=x IMAGEN_COPIAS=x docker compose --env-file .env.pruebas --profile operacion down -v -t 2 >/dev/null 2>&1); done
   docker images --format '{{.Repository}}:{{.Tag}}' | grep -E "^lacasa(-copias)?:($(IFS='|'; echo "${desechables[*]:-ninguna}"))$" | xargs -r docker rmi -f >/dev/null 2>&1; [[ $r == 0 ]] || { echo "Ensayo NO superado (código $r). Registro: $T/registro"; tail -n 25 "$T/registro"; return; }; rm -rf "$T"; }
-trap limpiar EXIT; desechables=()
+exec 7>&1; trap 'resultado=$?; limpiar >&7 2>&7' EXIT; desechables=()
 echo "# Ensayo de operación
 - Fecha: $(date -Iseconds)
 - Revisión: $(git -C "$raiz" rev-parse HEAD)
@@ -24,7 +24,7 @@ preparar() { # carpeta proyecto puerto
 }
 recorrer() { # carpeta puerto orden
   local ca=$T/$1.crt; (cd "$T/$1"; orden cp proxy:/data/caddy/pki/authorities/local/root.crt "$ca" >/dev/null 2>&1)
-  (cd "$raiz"; ENSAYO_URL="https://lacasa-$1.localhost:$2" ENSAYO_CA=$ca ENSAYO_ESTADO=$T/estado.json npx tsx pruebas/despliegue/recorrido.ts "$3")
+  (cd "$raiz"; ENSAYO_URL="https://lacasa-$1.localhost:$2" ENSAYO_CA=$ca ENSAYO_ESTADO=$T/estado.json ENSAYO_RECEPTOR=receptor-$id npx tsx pruebas/despliegue/recorrido.ts "$3")
 }
 esperar() { for _ in $(seq 1 "$1"); do "${@:2}" && return 0; sleep 1; done; return 1; }
 recibido() { docker logs "receptor-$id" 2>&1 | grep -q "$1"; }
@@ -39,7 +39,6 @@ red_cerrada() { sed -i 's/^REDES_PERMITIDAS=.*/REDES_PERMITIDAS=203.0.113.0\/24/
 paso 'Una red no autorizada no recibe respuesta' red_cerrada
 invitar() { despliegue/desplegar.sh pruebas --invitar admin@lacasa.prueba 'Administración de prueba'; esperar 10 recibido 'invitacion#'; negar despliegue/desplegar.sh pruebas --invitar '' ''; }
 paso 'Invitación privada de la primera persona administradora, por correo' invitar
-ENSAYO_TOKEN=$(docker logs "receptor-$id" 2>&1 | node -e "const l=require('fs').readFileSync(0,'utf8').split('\n').filter((x)=>x.startsWith('{\"correo')).map((x)=>JSON.parse(x).correo).at(-1);const [,cuerpo]=l.split(/\n\n([\s\S]*)/);const t=/base64/i.test(l)?Buffer.from(cuerpo,'base64').toString():cuerpo.replace(/=\n/g,'').replace(/=3D/g,'=');process.stdout.write(/invitacion#(\S+)/.exec(t)[1])"); export ENSAYO_TOKEN
 paso 'Trabajo real por HTTPS: ocho cuentas, L0–L5, seis cierres, acta, permisos y evidencia privada' recorrer a 18443 poblar
 grep '^  ✓' "$T/registro" | sed 's/^  ✓/  -/' >>"$resultados"
 paso 'Copia cifrada de la base y de las evidencias' "$T/a/despliegue/desplegar.sh" pruebas --copiar

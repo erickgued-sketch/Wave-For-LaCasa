@@ -1,6 +1,7 @@
 // Recorrido de negocio contra una instalación desplegada, por HTTPS y con datos de prueba.
 //   tsx recorrido.ts poblar | verificar | usar      (lo lanza ensayo.sh; nunca se dirige a producción)
 import { readFileSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { request } from 'node:https';
 import { codigoTotp, pasoTotp } from '../../src/server/seguridad';
 import { aceptar, avanzar, cerrarMes, completarHitos, ficha, guardarPlan, hastaL3, montarEscenario, montarSeries, persona, subir, validarReales, type Entorno, type Escenario, type Persona } from '../integracion/ayuda';
@@ -16,14 +17,21 @@ const inject = (o: Peticion) => new Promise((ok, mal) => {
     const l: Buffer[] = []; res.on('data', (d) => l.push(d)); res.on('end', () => { const body = Buffer.concat(l).toString('utf8'); const cookies = (res.headers['set-cookie'] ?? []).map((c) => { const [k, v] = c.split(';')[0]!.split(/=(.*)/s); return { name: k!, value: v! }; }); ok({ statusCode: res.statusCode, body, headers: res.headers, cookies, json: () => JSON.parse(body) }); });
   }); r.on('error', mal); r.end(o.payload);
 });
-const e = { app: { inject }, s: { config: { URL_PUBLICA: destino.origin } }, correos: [] } as unknown as Entorno;
+// Correos que el servicio ha enviado de verdad por SMTP al receptor de pruebas.
+function correos(): Entorno['correos'] {
+  return execFileSync('docker', ['logs', process.env.ENSAYO_RECEPTOR!], { encoding: 'utf8' }).split('\n').filter((l) => l.startsWith('{"para"')).map((l) => {
+    const { para, correo } = JSON.parse(l) as { para: string; correo: string }; const [cabecera, cuerpo] = correo.split(/\n\n(.*)/s) as [string, string];
+    return { para, asunto: '', texto: /transfer-encoding: base64/i.test(cabecera) ? Buffer.from(cuerpo, 'base64').toString('utf8') : cuerpo.replace(/=\n/g, '').replace(/=([0-9A-F]{2})/g, (_x, h: string) => String.fromCharCode(parseInt(h, 16))) };
+  });
+}
+const e = { app: { inject }, s: { config: { URL_PUBLICA: destino.origin } }, get correos() { return correos(); } } as unknown as Entorno;
 const entrar = async (p: Persona) => { p.cookie = ''; await p.ok('POST', '/acceso/entrar', { correo: p.correo, clave: p.clave }); if (p.secreto) await p.ok('POST', '/acceso/segundo-factor', { codigo: codigoTotp(p.secreto, pasoTotp()) }); };
 
 async function cifras(p: Persona, a: string, b: string, anio: number) {
   const c = await p.ok('GET', `/cartera?ejercicio=${anio}&codigo=${a},${b}`); const { planAnual, planAcumulado, realAcumulado, captura, prevision, valorEnRiesgo, objetivo } = c.kpi; return { planAnual, planAcumulado, realAcumulado, captura: Math.round(captura * 100) / 100, prevision, valorEnRiesgo, objetivo };
 }
 async function poblar() {
-  exigir((await persona(e, { id: '', correo: '', nombre: 'Anónimo', clave: '' }).pedir('GET', '/cartera')).estado === 401, 'sin sesión no hay datos'); const token = process.env.ENSAYO_TOKEN!;
+  exigir((await persona(e, { id: '', correo: '', nombre: 'Anónimo', clave: '' }).pedir('GET', '/cartera')).estado === 401, 'sin sesión no hay datos'); const token = e.correos.filter((c) => c.para === 'admin@lacasa.prueba').at(-1)!.texto.match(/#(\S+)/)![1]!;
   const admin = await aceptar(e, '', 'admin@lacasa.prueba', 'Administración de prueba', token); admin.id = (await admin.ok('GET', '/yo')).usuario.id; exigir(admin.secreto, 'la primera persona administradora entra con la invitación del operador y segundo factor');
   exigir((await persona(e, { ...admin }).pedir('POST', '/acceso/invitacion/aceptar', { token, clave: 'Otra-Clave-Distinta-90' })).estado >= 400, 'la invitación solo sirve una vez');
   const x: Escenario = await montarEscenario(e, admin); exigir((await x.direccion.ok('GET', '/cartera')).filas.length === 0, 'la instalación empieza sin iniciativas');

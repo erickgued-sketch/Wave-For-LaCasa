@@ -57,7 +57,7 @@ export async function primerAdministrador(e: Entorno): Promise<Persona> {
 }
 export async function invitar(e: Entorno, admin: Persona, alias: string, asignaciones: Array<{ rol: Rol; programa_id?: string; frente_id?: string }>): Promise<Persona> {
   const correo = `${alias}@lacasa.prueba`; const { id } = await admin.ok('POST', '/usuarios', { correo, nombre: `Persona ${alias}`, asignaciones });
-  const { enlace } = await admin.ok('POST', `/usuarios/${id}/invitacion`); const token = enlace?.split('#')[1] ?? e.correos.at(-1)!.texto.match(/#(\S+)/)![1]; return aceptar(e, id, correo, `Persona ${alias}`, token);
+  const { enlace } = await admin.ok('POST', `/usuarios/${id}/invitacion`); const token = enlace?.split('#')[1] ?? e.correos.filter((c) => c.para === correo).at(-1)!.texto.match(/#(\S+)/)![1]; return aceptar(e, id, correo, `Persona ${alias}`, token);
 }
 export interface Escenario { e: Entorno; admin: Persona; direccion: Persona; transformacion: Persona; finanzas: Persona; lider: Persona; lider2: Persona; responsable: Persona; consulta: Persona; programa: string; frente: string; frente2: string; anio: number }
 export async function crearEscenario(o: Parameters<typeof crearEntorno>[0] = {}): Promise<Escenario> {
