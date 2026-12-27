@@ -19,7 +19,7 @@ Una persona puede tener varios perfiles. Cada uno se asigna sobre todo el Grupo,
 Reglas comunes:
 
 - Nadie firma una solicitud propia ni una iniciativa de la que es titular. Cada firma la da una persona distinta.
-- Administración y Finanzas usan siempre segundo factor.
+- Administración y Finanzas usan siempre segundo factor. Si la aplicación se abre desde internet, puede ser obligatorio para todas las personas.
 - Las listas, los totales, las exportaciones y los archivos respetan el ámbito de cada persona.
 - Una suplencia da a otra persona las mismas tareas durante unas fechas y queda registrada con su nombre.
 

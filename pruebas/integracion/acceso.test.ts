@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { codigoTotp, pasoTotp } from '../../src/server/seguridad';
-import { crearEntorno, crearEscenario, crearIdea, ficha, invitar, primerAdministrador, subir, type Entorno, type Escenario } from './ayuda';
+import { activarMfa, crearEntorno, crearEscenario, crearIdea, ficha, invitar, primerAdministrador, subir, type Entorno, type Escenario } from './ayuda';
 import { asegurarEntornoDePruebas } from './entorno';
 
 describe('Instalación limpia', () => {
@@ -68,6 +68,13 @@ describe('Permisos por ámbito', () => {
   it('una suplencia vigente delega el rol y su revocación lo retira', async () => {
     expect((await x.consulta.pedir('POST', '/suplencias', { titular_id: x.lider.id, suplente_id: x.consulta.id, desde: '2020-01-01', hasta: '2099-01-01', motivo: 'Me nombro yo' })).estado).toBe(403);
     const { id } = await x.lider.ok('POST', '/suplencias', { titular_id: x.lider.id, suplente_id: x.consulta.id, desde: '2020-01-01', hasta: '2099-01-01', motivo: 'Vacaciones' }); expect((await x.consulta.ok('GET', '/cartera')).filas.length).toBeGreaterThan(0); await x.lider.ok('POST', `/suplencias/${id}/revocar`); expect((await x.consulta.ok('GET', '/cartera')).filas).toEqual([]);
+  });
+  it('abierta a internet, el segundo factor es obligatorio también para los perfiles que no lo tenían', async () => {
+    const yo = () => x.consulta.pedir('GET', '/yo'); expect((await yo()).estado).toBe(200); x.e.s.config.SEGUNDO_FACTOR = 'todos';
+    try {
+      const r = await yo(); expect(r.estado).toBe(403); expect(r.texto).toContain('segundo_factor'); expect(await x.consulta.ok('GET', '/acceso/estado')).toMatchObject({ paso: 'configurar_segundo_factor' });
+      expect(await x.consulta.ok('POST', '/acceso/entrar', { correo: x.consulta.correo, clave: x.consulta.clave })).toMatchObject({ paso: 'configurar_segundo_factor' }); await activarMfa(x.consulta); expect((await yo()).estado).toBe(200);
+    } finally { x.e.s.config.SEGUNDO_FACTOR = 'perfiles'; }
   });
   it('el segundo factor se exige en cada sesión de Finanzas y un código no sirve dos veces', async () => {
     const f = x.finanzas; await f.ok('POST', '/acceso/salir'); expect((await f.pedir('GET', '/yo')).estado).toBe(401); expect((await f.ok('POST', '/acceso/entrar', { correo: f.correo, clave: f.clave })).paso).toBe('segundo_factor'); expect((await f.pedir('GET', '/cartera')).estado).toBe(403);

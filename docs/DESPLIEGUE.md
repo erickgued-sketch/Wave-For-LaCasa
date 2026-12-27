@@ -2,6 +2,33 @@
 
 La misma versión del código sirve para pruebas y para producción. Cambian el proyecto, los datos, el almacén y las claves.
 
+## En la nube, con una sola orden
+
+Sirve un servidor nuevo de cualquier proveedor con **Ubuntu 22.04 o posterior, 2 CPU, 4 GB de memoria, 40 GB de disco e IP pública**, con los puertos 80 y 443 abiertos. Abre su consola y escribe:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/erickgued-sketch/Wave-For-LaCasa/HEAD/despliegue/nube.sh -o nube.sh
+sudo bash nube.sh
+```
+
+Pregunta lo siguiente y después trabaja sola:
+
+| Pregunta | Qué responder |
+|---|---|
+| Primera persona administradora | Su correo y su nombre |
+| Correo de envío | La cuenta y su contraseña. Con Gmail, una [contraseña de aplicación](https://myaccount.google.com/apppasswords). Se comprueba antes de instalar |
+| IP pública y dominio | Un dominio propio que apunte al servidor o, con Intro, una dirección gratuita de `sslip.io` |
+| Quién puede abrirla | Solo ciertas IP, o cualquier lugar con segundo factor obligatorio para todas las personas |
+
+Al terminar muestra la dirección y envía la invitación. El certificado se obtiene y se renueva solo. Si algo falla, corrígelo y repite la misma orden: continúa donde estaba.
+
+- **Actualizar:** `sudo bash /opt/lacasa/despliegue/nube.sh`. Hace una copia previa y vuelve atrás si la versión nueva falla.
+- **Cambiar quién puede abrirla:** edita `REDES_PERMITIDAS` y `SEGUNDO_FACTOR` en `/opt/lacasa/.env.produccion` y repite la orden de actualizar.
+- **Copias:** las diarias se guardan en `/var/backups/lacasa`, en el mismo servidor. Activa además las del proveedor o llévalas a otro equipo.
+- **Repositorio privado:** el servidor necesitará una clave de solo lectura (Settings → Deploy keys) para descargar las versiones.
+
+El resto de esta guía explica la instalación paso a paso en un servidor de la empresa.
+
 ## Qué hace falta
 
 - Un servidor Linux de la empresa con 2 CPU, 4 GB de memoria y 40 GB de disco, con Docker (Compose v2), Git, `curl` y `openssl`.
@@ -26,6 +53,7 @@ El coste es el del servidor. No hay licencias de terceros.
    |---|---|
    | `REDES_PERMITIDAS` | Redes de oficinas y VPN. Desde cualquier otra, la conexión se corta sin respuesta |
    | `TLS` | `/certificados/web.pem /certificados/web.key`, un correo para Let's Encrypt o `internal` |
+   | `SEGUNDO_FACTOR` | `perfiles` lo exige a Administración y Finanzas; `todos`, a cualquier persona. Usa `todos` si se abre desde internet |
    | `SMTP_URL`, `SMTP_REMITENTE` | Buzón de envío |
    | `ALERTAS_CORREO`, `ALERTAS_URL` | Quién recibe las alertas |
    | `COPIAS_DESTINO` | Carpeta en otro disco o equipo, propiedad del usuario 1000 |

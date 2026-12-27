@@ -9,7 +9,7 @@ fallo() { printf '\nERROR: %s\n' "$*" >&2; exit 1; }
 aviso() { printf '  %s\n' "$*"; }
 titulo() { printf '\n── %s\n' "$*"; }
 preguntar() { # variable texto [valor propuesto]
-  local r; read -r -u 3 -p "$2${3:+ [$3]}: " r || fallo 'No se ha recibido respuesta.'; printf -v "$1" '%s' "${r:-${3:-}}"; }
+  local _leido; read -r -u 3 -p "$2${3:+ [$3]}: " _leido || fallo 'No se ha recibido respuesta.'; printf -v "$1" '%s' "${_leido:-${3:-}}"; }
 es_correo() { [[ $1 =~ ^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$ ]]; }
 es_red() { local a b c d m; [[ $1 =~ ^([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})(/([0-9]{1,2}))?$ ]] || return 1; a=${BASH_REMATCH[1]} b=${BASH_REMATCH[2]} c=${BASH_REMATCH[3]} d=${BASH_REMATCH[4]} m=${BASH_REMATCH[6]:-32}; ((10#$a < 256 && 10#$b < 256 && 10#$c < 256 && 10#$d < 256 && 10#$m <= 32 && 10#$m >= 8)); }
 es_privada() { [[ $1 =~ ^(10\.|127\.|192\.168\.|169\.254\.|172\.(1[6-9]|2[0-9]|3[01])\.|100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.) ]]; }
@@ -47,7 +47,8 @@ pedir_correo() {
 pedir_dominio() {
   titulo 'Dirección de la aplicación'
   local ip propuesto apunta; ip=$(hostname -I | tr ' ' '\n' | grep -m1 -E '^[0-9.]+$' || true)
-  if [[ -z $ip ]] || es_privada "$ip"; then while :; do preguntar ip 'IP pública de este servidor (aparece en el panel del proveedor)'; es_red "$ip" && [[ $ip != */* ]] && ! es_privada "$ip" && break; aviso 'Escribe una dirección IPv4 pública.'; done; fi
+  [[ -z $ip ]] || ! es_privada "$ip" || ip=
+  while :; do preguntar ip 'IP pública de este servidor (aparece en el panel del proveedor)' "$ip"; es_red "$ip" && [[ $ip != */* ]] && ! es_privada "$ip" && break; ip=; aviso 'Escribe una dirección IPv4 pública.'; done
   propuesto=${ip//./-}.sslip.io; aviso "Si tienes un dominio, crea antes un registro A que apunte a $ip y escríbelo aquí."; aviso 'Si no, pulsa Intro y se usará una dirección gratuita que ya apunta a este servidor.'
   while :; do
     preguntar dominio 'Dominio' "$propuesto"; dominio=${dominio,,}; [[ $dominio =~ ^[a-z0-9-]+(\.[a-z0-9-]+)+$ && ! $dominio =~ ^[0-9.]+$ ]] || { aviso 'Escribe solo el nombre, sin https:// ni barras.'; continue; }
@@ -96,7 +97,7 @@ principal() {
   fi
   docker info >/dev/null 2>&1 || systemctl enable --now docker >/dev/null 2>&1 || true; docker info >/dev/null 2>&1 || fallo 'Docker no arranca. Consulta: systemctl status docker'
   if [[ -d $DESTINO/.git ]]; then aviso 'Descargando la última versión'; git -C "$DESTINO" fetch -q origin && git -C "$DESTINO" checkout -q --detach origin/HEAD; else aviso 'Descargando LACASA'; git clone -q "$REPOSITORIO" "$DESTINO"; fi
-  cd "$DESTINO"
+  cd "$DESTINO"; export COMPOSE_PROGRESS=quiet
   if [[ $nueva ]]; then
     install -d -m 700 -o 1000 -g 1000 "$COPIAS"; despliegue/preparar.sh produccion "$dominio" >/dev/null
     poner() { CLAVE=$1 VALOR=$2 awk -F= '$1 == ENVIRON["CLAVE"] { print $1 "=" ENVIRON["VALOR"]; next } { print }' .env.produccion >.env.nuevo && cat .env.nuevo >.env.produccion && rm .env.nuevo; }

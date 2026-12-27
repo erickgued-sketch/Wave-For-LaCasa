@@ -81,3 +81,15 @@ jobs:
       - run: pruebas/despliegue/ensayo.sh
       - run: cat test-results/ensayo-despliegue.md >> "$GITHUB_STEP_SUMMARY"
         if: always()
+
+  nube:
+    name: Instalación en la nube
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 0 }
+      - run: go install github.com/letsencrypt/pebble/v2/cmd/pebble@v2.10.3 github.com/letsencrypt/pebble/v2/cmd/pebble-challtestsrv@v2.10.3
+      - run: pruebas/despliegue/ensayo-nube.sh abierta
+      - run: pruebas/despliegue/ensayo-nube.sh restringida
