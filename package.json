@@ -20,6 +20,7 @@
     "prueba:unidad": "vitest run --project unidad",
     "prueba:integracion": "vitest run --project integracion",
     "prueba:navegador": "playwright test",
+    "plantillas": "tsx scripts/generar-plantillas.ts",
     "revisar:secretos": "node scripts/revisar-secretos.mjs"
   },
   "dependencies": {

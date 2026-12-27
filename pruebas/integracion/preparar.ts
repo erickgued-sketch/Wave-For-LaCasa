@@ -1,6 +1,6 @@
 import path from 'node:path';
 import pg from 'pg';
-import { migrar } from '../../src/server/migrar';
+import { migrar } from '../../src/server/migraciones';
 import { asegurarEntornoDePruebas, conBase, PREFIJO, URL_ADMIN } from './entorno';
 
 export const PLANTILLA = `${PREFIJO}plantilla`;

@@ -111,12 +111,13 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = app, pg_temp AS $$
 $$;
 
 -- -------------------------------------------------------------------- Avisos
-CREATE FUNCTION app.avisar(p_usuario uuid, p_tipo text, p_titulo text, p_cuerpo text, p_enlace text, p_clave text) RETURNS void
+-- Devuelve true solo cuando el aviso es nuevo.
+CREATE FUNCTION app.avisar(p_usuario uuid, p_tipo text, p_titulo text, p_cuerpo text, p_enlace text, p_clave text) RETURNS boolean
 LANGUAGE sql SECURITY DEFINER SET search_path = app, pg_temp AS $$
   INSERT INTO avisos (usuario_id, tipo, titulo, cuerpo, enlace, clave)
   SELECT p_usuario, p_tipo, p_titulo, p_cuerpo, p_enlace, p_clave
    WHERE p_usuario IS NOT NULL
-  ON CONFLICT (usuario_id, clave) DO NOTHING
+  ON CONFLICT (usuario_id, clave) DO NOTHING RETURNING true
 $$;
 
 -- Número de objetivos asignados, sin importes: la puesta en marcha lo muestra a perfiles que no ven la cartera.

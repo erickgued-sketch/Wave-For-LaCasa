@@ -1,5 +1,8 @@
 // Órdenes privadas del operador. Se ejecutan en el servidor, nunca desde la web.
+//   admin comprobar                     valida la configuración y enumera las migraciones pendientes, sin cambiar nada
 //   admin invitar-administrador --correo persona@empresa.es --nombre "Nombre" [--mostrar-enlace]
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import pg from 'pg';
 import { crearAlmacen } from './almacen';
@@ -7,9 +10,17 @@ import { crearInvitacion, enviarInvitacion } from './autenticacion';
 import { BaseDatos } from './bd';
 import { leerConfig } from './config';
 import { crearCorreo } from './correo';
+import { pendientes } from './migraciones';
 
 const { values, positionals } = parseArgs({ allowPositionals: true, options: { correo: { type: 'string' }, nombre: { type: 'string' }, 'mostrar-enlace': { type: 'boolean' } } });
+async function comprobar() {
+  const config = leerConfig(); if (!process.env.BD_URL_MIGRACION) throw new Error('Falta BD_URL_MIGRACION.');
+  await crearAlmacen(config).comprobar().catch(() => { throw new Error('El almacén de evidencias no responde o no permite escribir.'); });
+  const c = new pg.Client({ connectionString: process.env.BD_URL_MIGRACION, ssl: config.BD_SSL === 'si' ? { rejectUnauthorized: true } : undefined }); await c.connect();
+  try { const l = await pendientes(c, process.env.CARPETA_MIGRACIONES ?? path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../migraciones')); console.log(`Configuración correcta. Migraciones pendientes: ${l.length ? l.join(', ') : 'ninguna'}.`); } finally { await c.end(); }
+}
 async function principal() {
+  if (positionals[0] === 'comprobar') return comprobar();
   if (positionals[0] !== 'invitar-administrador' || !values.correo || !values.nombre) throw new Error('Uso: admin invitar-administrador --correo persona@empresa.es --nombre "Nombre y apellidos" [--mostrar-enlace]');
   if (!process.env.BD_URL_MIGRACION) throw new Error('Falta BD_URL_MIGRACION: esta orden requiere el usuario propietario de la base.');
   const config = leerConfig(); const correo = values.correo.trim().toLowerCase();

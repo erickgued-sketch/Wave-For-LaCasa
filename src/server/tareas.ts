@@ -1,8 +1,9 @@
 // Tareas programadas dentro del servicio. Un bloqueo en la base evita ejecuciones dobles.
-import { lunesDe, sumarDias } from '../shared/dominio';
 import type { Tx } from './bd';
 import { cargarCartera, leerReglas } from './cartera';
 import type { Servicios } from './contexto';
+import { recogerErrores } from './incidencias';
+import { lunesDe, NOMBRE_OPERACION, sumarDias } from '../shared/dominio';
 import { detalleCorte } from './rutas/reuniones';
 
 interface Registro { info(o: unknown, m?: string): void; error(o: unknown, m?: string): void }
@@ -33,6 +34,14 @@ const TAREAS: Tarea[] = [
     await tx.q(`DELETE FROM idempotencia WHERE creado_en < now() - interval '7 days'`); await tx.q(`DELETE FROM intentos_acceso WHERE momento < now() - interval '2 days'`);
     await s.almacen.comprobar(); return 'Registros técnicos caducados retirados y almacén comprobado';
   } },
+  // Las copias se hacen fuera del servicio. Si dejan de registrarse, Administración recibe una alerta.
+  { tipo: 'vigilancia_copias', clave: (h) => h, toca: (_h, hora) => hora >= 8, async hacer(tx, _hoy, s) {
+    if (s.config.ENTORNO !== 'produccion') return 'No se exige fuera de producción';
+    const tipos = s.config.ALMACEN === 'archivos' ? ['copia_base', 'copia_evidencias'] : ['copia_base'];
+    if (!(await tx.uno(`SELECT 1 FROM usuarios WHERE creado_en < now() - interval '26 hours'`))) return 'Instalación reciente';
+    const n = (await tx.uno(`SELECT count(DISTINCT tipo) AS n FROM operaciones WHERE tipo = ANY ($1) AND estado = 'correcta' AND inicio > now() - interval '26 hours'`, [tipos]))!.n;
+    if (n < tipos.length) throw Object.assign(new Error('Sin copia reciente'), { code: 'SIN_COPIA_RECIENTE' }); return 'Copias al día';
+  } },
 ];
 
 export async function ejecutarTareas(s: Servicios, log: Registro, ahora = new Date()): Promise<void> {
@@ -49,13 +58,29 @@ export async function ejecutarTareas(s: Servicios, log: Registro, ahora = new Da
       });
     } catch (e) {
       log.error({ tarea: t.tipo, codigo: (e as { code?: string }).code }, 'Ha fallado una tarea programada');
-      // La alerta interna llega a Administración como máximo una vez al día por tarea.
-      await s.bd.tx('lacasa_tareas', null, async (tx) => {
-        await tx.q(`INSERT INTO operaciones (tipo, estado, fin, detalle) VALUES ($1, 'fallida', clock_timestamp(), $2)`, [t.tipo, `${marca} · Código ${(e as { code?: string }).code ?? 'sin código'}`]);
-        for (const p of await tx.q(`SELECT DISTINCT a.usuario_id FROM asignaciones a JOIN usuarios u ON u.id = a.usuario_id AND u.estado = 'activo' WHERE a.rol = 'administrador'`)) await tx.q('SELECT avisar($1, $2, $3, $4, $5, $6)', [p.usuario_id, 'supervision', `Ha fallado la tarea «${t.tipo.replace('_', ' ')}»`, 'Se volverá a intentar. Revisa Supervisión si se repite.', '/administracion/supervision', `fallo-${t.tipo}-${hoy}`]);
-      }).catch(() => undefined);
+      // Un registro por tarea y periodo: los reintentos no llenan el historial.
+      const detalle = `${marca} · Código ${(e as { code?: string }).code ?? 'sin código'}`;
+      await s.bd.tx('lacasa_tareas', null, (tx) => tx.q(`INSERT INTO operaciones (tipo, estado, fin, detalle) SELECT $1, 'fallida', clock_timestamp(), $2::text WHERE NOT EXISTS (SELECT 1 FROM operaciones WHERE tipo = $1 AND estado = 'fallida' AND detalle = $2)`, [t.tipo, detalle])).catch(() => undefined);
     }
   }
+  const errores = recogerErrores();
+  if (errores) await s.bd.tx('lacasa_tareas', null, (tx) => tx.q(`INSERT INTO operaciones (tipo, estado, fin, detalle) VALUES ('errores', 'fallida', clock_timestamp(), $1)`, [errores]));
+  await alertar(s, log);
+}
+
+/** Avisa a Administración, dentro de la aplicación y por correo, de cada operación fallida: tareas, copias, restauraciones o despliegues. */
+async function alertar(s: Servicios, log: Registro): Promise<void> {
+  const pendientes: Array<{ correo: string; titulo: string }> = [];
+  await s.bd.tx('lacasa_tareas', null, async (tx) => {
+    const fallos = await tx.q(`SELECT id, tipo FROM operaciones WHERE estado = 'fallida' AND inicio > now() - interval '24 hours' ORDER BY id`); if (!fallos.length) return;
+    const admins = await tx.q(`SELECT DISTINCT u.id, u.correo FROM asignaciones a JOIN usuarios u ON u.id = a.usuario_id AND u.estado = 'activo' WHERE a.rol = 'administrador'`);
+    for (const f of fallos) for (const p of admins) {
+      const titulo = `Ha fallado: ${NOMBRE_OPERACION[f.tipo] ?? f.tipo}`;
+      if ((await tx.uno('SELECT avisar($1, $2, $3, $4, $5, $6) AS nuevo', [p.id, 'supervision', titulo, 'Consulta el detalle en Supervisión.', '/administracion/supervision', `operacion-${f.id}`]))!.nuevo) pendientes.push({ correo: p.correo, titulo });
+    }
+  });
+  if (!s.correo.disponible) return;
+  for (const p of pendientes) await s.correo.enviar(p.correo, `LACASA · ${p.titulo}`, `${p.titulo}.\n\nConsulta el detalle en ${s.config.URL_PUBLICA.replace(/\/$/, '')}/administracion/supervision`).catch(() => log.error({}, 'No se pudo enviar una alerta por correo'));
 }
 export function iniciarTareas(s: Servicios, log: Registro): () => void {
   let activa = false; const pulso = async () => { if (activa) return; activa = true; try { await ejecutarTareas(s, log); } catch { log.error({}, 'No se pudieron ejecutar las tareas'); } finally { activa = false; } };

@@ -1,0 +1,15 @@
+{
+	admin off
+}
+{$DOMINIO} {
+	tls {$TLS}
+	encode zstd gzip
+	# Acceso privado: fuera de las redes autorizadas la conexión se corta sin respuesta.
+	@fuera not remote_ip {$REDES_PERMITIDAS}
+	abort @fuera
+	request_body {
+		max_size 20MB
+	}
+	reverse_proxy aplicacion:8080
+	header -Server
+}

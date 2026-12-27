@@ -15,6 +15,7 @@ import { rutasEvidencias } from './rutas/evidencias';
 import { rutasIniciativas } from './rutas/iniciativas';
 import { rutasPaneles } from './rutas/paneles';
 import { rutasReuniones } from './rutas/reuniones';
+import { anotarError } from './incidencias';
 import { rutasSeguimiento } from './rutas/seguimiento';
 
 export function crearApp(s: Servicios, web?: string): FastifyInstance {
@@ -56,7 +57,7 @@ export function crearApp(s: Servicios, web?: string): FastifyInstance {
     const x = e as Error & { statusCode?: number; code?: string };
     const t = traducirError(e) ?? (x.code === 'FST_REQ_FILE_TOO_LARGE' ? new ErrorApp(413, 'El archivo supera el máximo de 15 MB.') : x.statusCode && x.statusCode < 500 ? new ErrorApp(x.statusCode, 'La petición no es válida.') : null);
     if (t) return res.status(t.estado).send({ error: t.message, codigo: t.codigo, datos: t.datos });
-    req.log.error({ err: x }, 'Error no controlado');
+    req.log.error({ err: x }, 'Error no controlado'); anotarError(`${req.method} ${req.routeOptions.url ?? 'sin ruta'}`, x.code);
     if (s.config.ENTORNO === 'pruebas') console.error(e);
     return res.status(500).send({ error: 'No se ha podido completar la operación. Tus datos no han cambiado.', codigo: 'interno', referencia: req.id });
   });

@@ -1,0 +1,1 @@
+Certificado y clave de la empresa, si se usan. Su contenido no se sube al repositorio.

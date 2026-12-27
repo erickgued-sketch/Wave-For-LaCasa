@@ -55,9 +55,14 @@ describe('Vistas, reglas y tareas programadas', () => {
     expect((await x.transformacion.ok('GET', '/yo')).reglas.capturaVerde).toBe(95); expect((await x.transformacion.pedir('POST', `/reglas/${id}/confirmar`)).estado).toBe(403); await x.finanzas.ok('POST', `/reglas/${id}/confirmar`); expect((await x.transformacion.ok('GET', '/yo')).reglas.capturaVerde).toBe(98);
     expect((await x.transformacion.pedir('POST', '/reglas', { contenido: { ...contenido, firmas: { ...contenido.firmas, 2: ['lider_frente'] } }, vigente_desde: hoy, motivo: 'Quitar a Finanzas' })).estado).toBe(422);
   });
+  it('una operación fallida avisa una sola vez a cada persona administradora, sin datos de negocio', async () => {
+    const log = { info: () => undefined, error: () => undefined }; const ahora = new Date(`${hoy}T12:00:00Z`); await x.e.sql(`INSERT INTO app.operaciones (tipo, estado, fin, detalle) VALUES ('copia_base', 'fallida', now(), 'Copia no verificada')`);
+    await ejecutarTareas(x.e.s, log, ahora); await ejecutarTareas(x.e.s, log, ahora); const l = await x.e.sql(`SELECT a.titulo, a.usuario_id FROM app.avisos a WHERE a.tipo = 'supervision'`); expect(l).toHaveLength(1); expect(l[0].titulo).toBe('Ha fallado: Copia de la base de datos');
+    await x.e.sql(`DELETE FROM app.operaciones`);
+  });
   it('el corte semanal se registra una vez, alimenta la evolución y no se puede reescribir', async () => {
     const errores: unknown[] = []; const log = { info: () => undefined, error: (o: unknown) => { errores.push(o); } }; const ahora = new Date(`${hoy}T12:00:00Z`); await ejecutarTareas(x.e.s, log, ahora); await ejecutarTareas(x.e.s, log, ahora); expect(errores).toEqual([]);
     expect((await x.e.sql(`SELECT count(*)::int AS n FROM app.cortes WHERE tipo = 'semanal'`))[0].n).toBe(1); expect((await x.transformacion.ok('GET', '/oficina')).evolucion.length).toBeGreaterThan(0); await expect(x.e.sql('UPDATE app.cortes_detalle SET etapa = 5')).rejects.toThrow(/no se puede modificar/);
-    expect((await x.admin.ok('GET', '/supervision')).ultimas.map((o: { tipo: string; estado: string }) => [o.tipo, o.estado])).toEqual([['corte_semanal', 'correcta'], ['limpieza', 'correcta'], ['recordatorios', 'correcta']]);
+    expect((await x.admin.ok('GET', '/supervision')).ultimas.map((o: { tipo: string; estado: string }) => [o.tipo, o.estado])).toEqual([['corte_semanal', 'correcta'], ['limpieza', 'correcta'], ['recordatorios', 'correcta'], ['vigilancia_copias', 'correcta']]);
   });
 });

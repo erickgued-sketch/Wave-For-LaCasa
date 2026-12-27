@@ -1,0 +1,138 @@
+# LACASA · Oficina de Transformación. Se maneja con despliegue/desplegar.sh, que fija IMAGEN y ARCHIVO_ENV.
+# Pruebas y producción usan la misma versión con PROYECTO, volúmenes y secretos distintos.
+name: ${PROYECTO:?}
+
+x-comun: &comun
+  restart: unless-stopped
+  security_opt: ["no-new-privileges:true"]
+  logging: { driver: json-file, options: { max-size: 10m, max-file: "10" } }
+
+x-propietario: &propietario
+  BD_URL_MIGRACION: postgres://lacasa_propietario:${CLAVE_PROPIETARIO_BD:?}@base:5432/lacasa
+
+x-servidor: &servidor
+  ENTORNO: ${ENTORNO:?}
+  URL_PUBLICA: https://${DOMINIO:?}${PUERTO_EN_URL:-}
+  BD_URL: postgres://lacasa_servidor:${CLAVE_SERVIDOR_BD:?}@base:5432/lacasa
+  CLAVE_CIFRADO: ${CLAVE_CIFRADO:?}
+  CLAVE_FIRMA: ${CLAVE_FIRMA:?}
+  PROXIES_DE_CONFIANZA: "1"
+  ALMACEN: ${ALMACEN:-archivos}
+  ALMACEN_RUTA: /datos/evidencias
+  S3_PUNTO_ACCESO: ${S3_PUNTO_ACCESO:-}
+  S3_REGION: ${S3_REGION:-}
+  S3_CUBO: ${S3_CUBO:-}
+  S3_CLAVE_ACCESO: ${S3_CLAVE_ACCESO:-}
+  S3_CLAVE_SECRETA: ${S3_CLAVE_SECRETA:-}
+  SMTP_URL: ${SMTP_URL:-}
+  SMTP_REMITENTE: ${SMTP_REMITENTE:-}
+
+services:
+  base:
+    <<: *comun
+    image: postgres:16.16-bookworm@sha256:13549a9e842d6c688c77087e518976f54fa998fb961eeb642e9f86ff0af27caa
+    environment:
+      POSTGRES_USER: lacasa_propietario
+      POSTGRES_PASSWORD: ${CLAVE_PROPIETARIO_BD:?}
+      POSTGRES_DB: lacasa
+      POSTGRES_INITDB_ARGS: --data-checksums --encoding=UTF8
+    volumes: ["base:/var/lib/postgresql/data"]
+    networks: [interna]
+    shm_size: 256m
+    stop_grace_period: 1m
+    healthcheck: { test: ["CMD", "pg_isready", "-U", "lacasa_propietario", "-d", "lacasa"], interval: 5s, timeout: 5s, retries: 12 }
+
+  aplicacion:
+    <<: *comun
+    image: ${IMAGEN:?}
+    environment: *servidor
+    volumes: ["evidencias:/datos/evidencias"]
+    networks: [interna, salida]
+    depends_on: { base: { condition: service_healthy } }
+    read_only: true
+    tmpfs: ["/tmp"]
+    cap_drop: [ALL]
+    stop_grace_period: 30s
+
+  # Órdenes puntuales del operador: comprobar, migrar e invitar a la primera persona administradora.
+  operador:
+    image: ${IMAGEN:?}
+    profiles: [operacion]
+    environment:
+      <<: [*servidor, *propietario]
+      CLAVE_SERVIDOR_BD: ${CLAVE_SERVIDOR_BD:?}
+    volumes: ["evidencias:/datos/evidencias"]
+    networks: [interna, salida]
+    depends_on: { base: { condition: service_healthy } }
+    cap_drop: [ALL]
+
+  proxy:
+    <<: *comun
+    image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    environment:
+      DOMINIO: ${DOMINIO:?}
+      TLS: ${TLS:-internal}
+      REDES_PERMITIDAS: ${REDES_PERMITIDAS:?}
+    volumes:
+      - ./despliegue/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ${CERTIFICADOS:-./despliegue/certificados}:/certificados:ro
+      - proxy:/data
+    ports: ["${PUERTO_HTTPS:-443}:443", "${PUERTO_HTTP:-80}:80"]
+    networks: [interna, salida]
+    depends_on: { aplicacion: { condition: service_healthy } }
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+
+  copias:
+    <<: *comun
+    image: ${IMAGEN_COPIAS:?}
+    environment: &copias
+      <<: *propietario
+      ALMACEN: ${ALMACEN:-archivos}
+      ALMACEN_RUTA: /datos/evidencias
+      COPIAS_CLAVE: ${COPIAS_CLAVE:?}
+      COPIAS_HORA: ${COPIAS_HORA:-02:30}
+      COPIAS_DIARIAS: ${COPIAS_DIARIAS:-30}
+      COPIAS_MENSUALES: ${COPIAS_MENSUALES:-12}
+      ENSAYO_DIA: ${ENSAYO_DIA:-1}
+    volumes: ["evidencias:/datos/evidencias:ro", "${COPIAS_DESTINO:-copias}:/copias"]
+    networks: [interna]
+    depends_on: { base: { condition: service_healthy } }
+    cap_drop: [ALL]
+
+  # Solo para una recuperación real, en una instalación vacía.
+  restauracion:
+    image: ${IMAGEN_COPIAS:?}
+    profiles: [operacion]
+    environment: *copias
+    volumes: ["evidencias:/datos/evidencias", "${COPIAS_DESTINO:-copias}:/copias:ro"]
+    networks: [interna]
+    depends_on: { base: { condition: service_healthy } }
+    cap_drop: [ALL]
+
+  vigilancia:
+    <<: *comun
+    image: ${IMAGEN:?}
+    command: ["node", "dist/servidor/vigilar.js"]
+    environment:
+      ENTORNO: ${ENTORNO:?}
+      VIGILANCIA_URL: http://aplicacion:8080/salud/dependencias
+      SMTP_URL: ${SMTP_URL:-}
+      SMTP_REMITENTE: ${SMTP_REMITENTE:-}
+      ALERTAS_CORREO: ${ALERTAS_CORREO:-}
+      ALERTAS_URL: ${ALERTAS_URL:-}
+    networks: [interna, salida]
+    depends_on: { aplicacion: { condition: service_healthy } }
+    healthcheck: { disable: true }
+    read_only: true
+    cap_drop: [ALL]
+
+networks:
+  interna: { internal: true }
+  salida: {}
+
+volumes:
+  base: {}
+  evidencias: {}
+  copias: {}
+  proxy: {}

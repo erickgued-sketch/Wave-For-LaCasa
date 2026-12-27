@@ -104,3 +104,8 @@ export function fechaHora(iso: string | Date | null | undefined): string {
   if (!iso) return 'Sin fecha';
   return new Intl.DateTimeFormat('es-ES', { timeZone: 'Europe/Madrid', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(iso)).replace(',', '');
 }
+
+export const NOMBRE_OPERACION: Record<string, string> = {
+  corte_semanal: 'Corte semanal', recordatorios: 'Recordatorios diarios', limpieza: 'Limpieza de sesiones y archivos', vigilancia_copias: 'Vigilancia de las copias', errores: 'Errores del servicio',
+  copia_base: 'Copia de la base de datos', copia_evidencias: 'Copia de las evidencias', restauracion: 'Ensayo de restauración', despliegue: 'Despliegue', reversion: 'Reversión de versión',
+};
